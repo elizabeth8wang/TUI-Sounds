@@ -287,18 +287,14 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
     off = 0 if inst == "piano" else -12
     p_ = -0.3 if inst == "piano" else 0.3
     x = np.zeros(secs(DUR + 1.5))
-    for i, m in enumerate([60, 62, 64, 67, 69, 72, 74, 76]):                 # glissando up into the climb
-        s_ = INST[inst](m + (12 if inst == "piano" else 0), 1.0, .32); o = secs(.03 + i * .045); x[o:o + len(s_)] += s_
-    tt, k = .45, 0
+    tt, k = 0.0, 0
     while tt < DUR:
         q = tt / DUR
         m = CL[min(len(CL) - 1, int(q * len(CL)) + k % 2)]
         s_ = INST[inst](m + off, 1.0, .22 + .4 * q); o = secs(tt); x[o:o + len(s_)] += s_[: len(x) - o]
         k += 1; tt += 1 / (1.5 + 6.5 * q * q)
-    save(f"{folder}/foot-up_build_glissando-and-climb.wav", fade(pan(x, p_), 0, .4), -3)
-    x = np.zeros(secs(BAR))
-    for k in range(16):                                                       # rolls on the top two notes
-        s_ = INST[inst](CL[-1 - k % 2] + off, .5, .55)
-        idx = (np.arange(len(s_)) + secs(k * S16)) % len(x); np.add.at(x, idx, s_)
-    save(f"{folder}/foot-up_top_roll-loop.wav", pan(x, p_), -4)
+    save(f"{folder}/foot-up_build_climb.wav", fade(pan(x, p_), 0, .4), -3)
+    tt_ = np.arange(secs(4.0)) / SR                                          # at the peak: one note, struck then held
+    top_note = INST[inst](CL[-1] + off, 4.0, .7) + .18 * np.sin(2 * np.pi * hz(CL[-1] + off) * tt_) * np.minimum(tt_ / .3, 1)
+    save(f"{folder}/foot-up_top_held-note.wav", fade(pan(top_note, p_), 0, .3), -4)
 print("done")
