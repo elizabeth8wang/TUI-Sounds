@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tui song mode board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a wizard's sound board, playful but exact, built for live testing
+   IDEA: the team's green soundboard (Cass's board) grown into a live song console
+   PICTURE: the board itself: two players' round buttons, five song layers lighting up, a live debug timeline
+   COLOUR and TYPE: sage board green, white pads, piano blue and guitar orange as the two players; DM Sans
+   LAYOUT: song strip on top, two player panels side by side, debug timeline and log below; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#c9dbbd,#18241a);--panel:light-dark(#dbe8d1,#22321f);--pad:light-dark(#fff,#2f4229);--ink:light-dark(#1d2a1b,#e6efe0);--mute:light-dark(#4f6249,#a9bba2);--line:light-dark(#b3c9a4,#3a5034);--piano:#3f7fd9;--guitar:#df8530;--hot:#d6455d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;text-wrap:balance;font-weight:800}
+h2{font-size:18px;margin:0 0 10px}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border:2px solid var(--line);background:var(--pad);border-radius:999px;padding:9px 16px;min-height:44px;font-weight:600}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill.go{background:var(--hot);color:#fff;border-color:var(--hot)}
+.tabs{display:flex;gap:6px;margin-top:18px;border-bottom:2px solid var(--line)}
+.tab{padding:10px 16px;min-height:44px;font-weight:700;color:var(--mute);text-decoration:none;border-bottom:4px solid transparent;margin-bottom:-2px}
+.tab.on{color:var(--ink);border-color:var(--ink)}
+</style>
+<header class="band wrap">
+  <div class="top">
+    <div>
+      <h1>Song mode board</h1>
+      <p class="small" style="margin:6px 0 0">Tap a player's buttons the way a wizard would during a test. Sway to grow the song, move to play notes, and watch every trigger land in the debug log.</p>
+    </div>
+    <div class="ctrls">
+      <button class="pill" id="mode1">1 player</button>
+      <button class="pill on" id="mode2">2 players</button>
+      <button class="pill go" id="demo">Play example session</button>
+      <button class="pill" id="stopall">Stop everything</button>
+      <button class="pill" id="snap" title="Off: sounds play the instant a move happens. On: they wait for the next beat so they always land in time.">Snap to beat: off</button>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Views"><a href="#board" id="tabBoard" class="tab on">Sound board</a><a href="#figures" id="tabFig" class="tab">Stick figures</a></nav>
+</header>
+
+<style>
+.song{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 24px;align-items:center}
+.layers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ly{border-radius:14px;padding:10px;background:var(--pad);border:2px solid var(--line);text-align:center;font-size:13px;font-weight:600;transition:background .3s,color .3s}
+.ly b{display:block;font-size:15px}
+.ly.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.meter{width:190px}
+.bar{height:10px;border-radius:6px;background:var(--pad);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .1s linear}
+@media(max-width:700px){.song{grid-template-columns:1fr}.layers{grid-template-columns:repeat(2,minmax(0,1fr))}.meter{width:auto}}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="song">
+    <div>
+      <h2>The song <span class="small" id="songstate">· silent, waiting for someone to sway</span></h2>
+      <div class="layers" id="layers"></div>
+    </div>
+    <div class="meter">
+      <div class="small">Next layer in <b id="next">8.0</b> s of swaying</div>
+      <div class="bar"><i id="nextbar"></i></div>
+      <div class="small" style="margin-top:8px">Volume</div>
+      <div class="bar"><i id="volbar" style="background:var(--ink)"></i></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pl{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:16px 18px}
+.pl h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.inst{font-size:13px;padding:3px 10px;border-radius:999px;color:#fff}
+.pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px;margin-top:6px}
+.p{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0;font-size:13px;font-weight:600}
+.p span.c{width:58px;height:58px;border-radius:50%;background:var(--pad);border:4px solid var(--ring,#888);display:grid;place-items:center;font-size:18px;font-weight:800;transition:transform .08s}
+.p:active span.c,.p.flash span.c{transform:scale(.9);background:var(--ring)}
+.p.on span.c{background:var(--ring);color:#fff}
+.p small{font-weight:400;color:var(--mute);font-size:12px}
+.touch{margin-top:16px;text-align:center}
+@media(max-width:700px){.players{grid-template-columns:1fr}}
+</style>
+<section class="band wrap" style="padding-top:0" id="viewBoard">
+  <div class="players" id="players"></div>
+  <div class="touch"><button class="pill" id="touch" style="border-color:#3aa65a">Touch shoes together (swap instruments) <span class="small">· space</span></button></div>
+</section>
+
+
+<style>
+.stage{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:14px 18px}
+.figwrap{position:relative;aspect-ratio:520/290;max-height:440px;margin:0 auto;touch-action:none}
+.figwrap svg{position:absolute;inset:0;width:100%;height:100%}
+.fig-ink{stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.foot{cursor:grab}.foot:active{cursor:grabbing}
+.cmd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.cmd input,.cmd select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--pad);color:var(--ink);padding:6px 12px}
+.cmd input{flex:1 1 240px}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+.act h3{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center}
+.act .row{display:flex;flex-wrap:wrap;gap:6px}
+.act .pill{min-height:40px;padding:6px 12px;font-size:14px}
+.sens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;font-size:12px}
+.sens div{background:var(--pad);border:1px solid var(--line);border-radius:10px;padding:5px 7px}
+.sens i{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:4px;overflow:hidden}
+.sens i b{display:block;height:100%;width:0;background:var(--hot)}
+@media(max-width:700px){.acts{grid-template-columns:1fr}}
+</style>
+<section class="band wrap" style="padding-top:0" id="viewFig" hidden>
+  <div class="stage">
+    <h2>Stick figures <span class="small">· drag a foot up, or tell them what to do</span></h2>
+    <form class="cmd" id="cmdform">
+      <select id="cmdwho" aria-label="Which player"><option value="A">Player A</option><option value="B">Player B</option></select>
+      <input id="cmd" placeholder="e.g. raise your left leg, jump, spin, sway, dancer's pose" aria-label="Tell the stick person what to do">
+      <button class="pill go" type="submit">Do it</button>
+      <span class="small" id="cmdsay"></span>
+    </form>
+    <div class="figwrap"><svg id="stage" viewBox="0 0 520 290" role="img" aria-label="Two stick figures on a floor"></svg></div>
+    <div class="acts" id="acts"></div>
+  </div>
+</section>
+
+<style>
+.dbg{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:16px 18px}
+.fig{position:relative;height:244px;margin:6px 0 14px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.log{max-height:300px;overflow:auto;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-size:13px;color:var(--mute)}
+td.t{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.dh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}}
+</style>
+<section class="band wrap" style="padding-top:0">
+  <div class="dbg">
+    <div class="dh"><h2>Live debug timeline <span class="small">· last 60 s</span></h2>
+      <div class="ctrls"><button class="pill" id="copy">Copy log (CSV)</button><button class="pill" id="clear">Clear log</button></div></div>
+    <div class="fig"><canvas id="tl"></canvas></div>
+    <div class="log"><table class="stack"><thead><tr><th>Time</th><th>Player</th><th>Sensor reading</th><th>Event logged</th><th>Sound out</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p class="small" style="margin:10px 0 0">Player sounds play the instant a move happens; turn on Snap to beat to make them wait for the next 16th note instead. Sounds are synthesized in the browser as stand-ins for Cass's song parts (key of C, 96 BPM, F, C, G). Keys: Player A Q W E R T Y U, Player B A S D F G H J, space = touch.</p>
+  </div>
+</section>
+
+<script>
+{
+// ---------------------------------------------------------------- data
+const BPM=96, S16=60/BPM/4, LOOP=64;
+const PROG=['F','C','G','C'];
+const CH={F:[53,57,60,65],C:[48,52,55,60],G:[43,50,55,59]};
+const ROOT={F:41,C:36,G:43};
+const NOTE={B:71,C:72,D:74,E:76,G:79}, STEPS=['C','D','E','G','B'];
+const MEL={0:'C',4:'E',8:'G',12:'E',16:'G',20:'E',24:'D',28:'C',32:'D',36:'B',40:'D',44:'G',48:'C',52:'E',56:'C'};
+const LAYERS=[['melody','Soft melody','stand-together beat'],['hat','Hi-hat','H'],['bass','Bass','F, C, G'],['snare','Snare','S'],['chords','Chords','F, C, G']];
+const LVL={melody:.55,hat:.22,bass:.6,snare:.38,chords:.32};
+const MOVES=[['step','Step','●','heel then ball pressed'],['foot','Foot up','▲','one foot\'s FSRs drop to 0, foot tilts up'],['jump','Jump','■','accel spike, both FSRs 0 then pressed'],['spin','Spin','★','gyro spinning fast'],['pose','Pose','◆','one foot up, very little motion for 1 s'],['tap','Tap','5×','ball-of-foot tap']];
+const KEYS={A:['q','w','e','r','t','y','u'],B:['a','s','d','f','g','h','j']};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------------------------------------------------------------- state
+const P={A:{inst:'piano',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0},
+         B:{inst:'guitar',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0}};
+let players=2, ctx=null, master, lg={}, nextStep=0, step=0, t0=0, songOn=false, started=false,
+    layersOn=1, swayRun=0, log=[], spans=[], marks=[], hist=[], demoTimers=[], ringTimer=null;
+
+// ---------------------------------------------------------------- audio
+function audio(){
+  if(ctx) return ctx;
+  ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  master=ctx.createGain(); master.gain.value=0;
+  const comp=ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+  LAYERS.forEach(([k])=>{lg[k]=ctx.createGain(); lg[k].gain.value=0; lg[k].connect(master)});
+  lg.players=ctx.createGain(); lg.players.gain.value=.9; lg.players.connect(comp);
+  t0=ctx.currentTime; nextStep=ctx.currentTime+.1;
+  setInterval(schedule,25); setInterval(tick,100); requestAnimationFrame(draw);
+  // pre-build every guitar note we use, a few per frame, so the first pluck never hitches
+  const warm=[...new Set([43,48,50,52,55,57,59,60,62,64,65,67,69,71,72,74,76,79,91,53].concat([36,41,43].map(m=>m+12),[36,41,43].map(m=>m+19),[36,41,43].map(m=>m+24)))]; (function w(){ for(let k=0;k<3&&warm.length;k++) gbuf(warm.shift()); if(warm.length) setTimeout(w,16); })();
+  return ctx;
+}
+const hz=m=>440*2**((m-69)/12);
+let noiseBuf=null;
+function noise(){ if(noiseBuf) return noiseBuf; const n=ctx.sampleRate*2; noiseBuf=ctx.createBuffer(1,n,ctx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1; return noiseBuf; }
+function env(g,t,a,peak,dec){ g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(peak,t+a); g.gain.exponentialRampToValueAtTime(.0001,t+a+dec); }
+function osc(type,f,t,dur,peak,dest,dec){ const o=ctx.createOscillator(), g=ctx.createGain(); o.type=type; o.frequency.value=f; env(g,t,.004,peak,dec||dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t+dur+.1); return o; }
+function pan(dest,p){ const s=ctx.createStereoPanner(); s.pan.value=p; s.connect(dest); return s; }
+function piano(m,t,v,dest){ [1,2,3,4,5].forEach((k,i)=>osc('sine',hz(m)*k*(1+.0004*k*k),t,1.6,v*[.5,.28,.15,.08,.05][i],dest,1.6/(1+.6*i))); }
+const gcache={};
+function gbuf(m){ if(gcache[m]) return gcache[m]; const sr=ctx.sampleRate, n=sr*2, N=Math.round(sr/hz(m)); const b=ctx.createBuffer(1,n,sr), d=b.getChannelData(0); const r=new Float32Array(N); for(let i=0;i<N;i++) r[i]=Math.random()*2-1;
+  for(let i=0;i<n;i++){ const j=i%N; d[i]=r[j]; r[j]=.996*.5*(r[j]+r[(j+1)%N]); } return gcache[m]=b; }
+function guitar(m,t,v,dest){ const s=ctx.createBufferSource(), g=ctx.createGain(); s.buffer=gbuf(m); g.gain.value=v*.55; s.connect(g); g.connect(dest); s.start(t); }
+function play(inst,m,t,v,dest){ (inst==='piano'?piano:guitar)(m,t,v,dest); }
+function nz(t,dur,peak,type,f,dest,q){ const s=ctx.createBufferSource(), fl=ctx.createBiquadFilter(), g=ctx.createGain(); s.buffer=noise(); fl.type=type; fl.frequency.value=f; if(q) fl.Q.value=q; env(g,t,.002,peak,dur); s.connect(fl); fl.connect(g); g.connect(dest); s.start(t,Math.random()); s.stop(t+dur+.1); }
+function kick(t,v,dest){ const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(42,t+.12); env(g,t,.003,v,.35); o.connect(g); g.connect(dest); o.start(t); o.stop(t+.5); }
+function bass(m,t,v,dest){ const f=ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=500; f.connect(dest); osc('sawtooth',hz(m),t,.55,v*.35,f,.4); osc('sine',hz(m),t,.55,v*.5,dest,.45); }
+function pad(ch,t,dur,dest){ ch.forEach(m=>[-.15,.15].forEach(d=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=hz(m+12)*(1+d/100); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.07,t+.25); g.gain.setValueAtTime(.07,t+dur-.3); g.gain.linearRampToValueAtTime(0,t+dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t+dur+.05); })); }
+function bell(m,t,v,dest){ [[1,1,1.2],[2.76,.25,.4],[5.4,.08,.2]].forEach(([r,a,d])=>osc('sine',hz(m)*r,t,1.3,v*a,dest,d)); }
+function crash(t,v,dest){ nz(t,2.2,v*.3,'highpass',3500,dest); }
+
+// ---------------------------------------------------------------- song scheduler
+function schedule(){
+  while(nextStep<ctx.currentTime+.12){
+    const s=step%LOOP, bar=Math.floor(s/16), b=s%16, ch=PROG[bar], t=nextStep;
+    if(MEL[s]) bell(NOTE[MEL[s]]-12,t,.5,pan(lg.melody,.15));
+    if(s%2===0) nz(t,.05,b%4===0?.5:.3,'highpass',7000,pan(lg.hat,.3));
+    if(b===0||b===8){ bass(ROOT[ch],t,1,lg.bass); kick(t,.8,lg.bass); }
+    if(b===14) bass(ROOT[ch]+12,t,.5,lg.bass);
+    if(b===4||b===12){ nz(t,.18,.7,'bandpass',2500,lg.snare,.7); osc('sine',185,t,.15,.4,lg.snare,.12); }
+    if(b===0) pad(CH[ch],t,16*S16,lg.chords);
+    nextStep+=S16; step++;
+  }
+}
+let snap=false;   // off = play the instant a move happens; on = wait for the next 16th note of the beat
+const q16=()=>{ const n=ctx.currentTime+.005; if(!snap||!songOn) return n; let g=nextStep; while(g-S16>=n) g-=S16; return g; };
+
+// ---------------------------------------------------------------- logging
+const now=()=>ctx? ctx.currentTime-t0 : 0;
+function addLog(p,sensor,ev,snd){
+  const r={t:now(),p,sensor,ev,snd}; log.unshift(r); marks.push({t:r.t,p,ev});
+  if(log.length>400) log.pop();
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td class="t" data-l="Time">${r.t.toFixed(1)} s</td><td data-l="Player">${esc(p)}</td><td data-l="Sensor">${esc(sensor)}</td><td data-l="Event"><b>${esc(ev)}</b></td><td data-l="Sound">${esc(snd)}</td>`;
+  $('rows').prepend(tr); while($('rows').children.length>400) $('rows').lastChild.remove();
+}
+function span(kind,p,on){ if(on) spans.push({kind,p,a:now(),b:null}); else { const s=[...spans].reverse().find(x=>x.kind===kind&&x.p===p&&x.b===null); if(s) s.b=now(); } }
+
+// ---------------------------------------------------------------- song logic
+function anySway(){ return P.A.sway||(players===2&&P.B.sway); }
+function setLayer(i,on){ const k=LAYERS[i][0]; lg[k].gain.setTargetAtTime(on?LVL[k]:0,ctx.currentTime,.15); }
+function tick(step){
+  const dt=step===0?0:.1, sw=anySway();
+  if(sw&&!songOn){
+    songOn=true; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(1,ctx.currentTime,.05);
+    if(!started){ started=true; lg.melody.gain.setValueAtTime(.08,ctx.currentTime); lg.melody.gain.linearRampToValueAtTime(LVL.melody,ctx.currentTime+8);
+      addLog(P.A.sway?'A':'B','gyro rocking side to side, both FSRs pressed','sway_start','Soft melody fades in, louder each second'); }
+    else { for(let i=0;i<layersOn;i++) setLayer(i,true); addLog(P.A.sway?'A':'B','gyro rocking again','sway_resume',`Music returns with ${layersOn} layer${layersOn>1?'s':''}`); }
+  }
+  if(!sw&&songOn){ songOn=false; swayRun=0; master.gain.setTargetAtTime(0,ctx.currentTime,.3); addLog(players===2?'A, B':'A','gyro still for 1 s','sway_stop','Music fades to silence'); }
+  if(sw){ swayRun+=dt; if(swayRun>=8&&layersOn<5){ setLayer(layersOn,true); addLog(players===2?'A, B':'A','still swaying (8 s)',`layer_add (${layersOn})`,'+ '+LAYERS[layersOn][1]); layersOn++; swayRun=0; } }
+  hist.push([now(),songOn?layersOn:0]); if(hist.length>700) hist.shift();
+  render();
+}
+
+// ---------------------------------------------------------------- player moves
+const SENSE=Object.fromEntries(MOVES.map(m=>[m[0],m[3]]));
+function move(id,kind){
+  audio(); const pl=P[id], t=q16(), out=pan(lg.players,id==='A'?-.45:.45), inst=pl.inst;
+  if(kind==='tap') return tap(id);
+  if(kind==='pose') return pose(id);
+  if(pl.pose&&(kind==='spin'||kind==='jump')) return manip(id,kind,t,out);
+  const first=!pl.seen.has(kind); pl.seen.add(kind);
+  const n=pl.cyc[kind]=(pl.cyc[kind]??-1)+1, v=first?1:.6;
+  let snd='';
+  if(kind==='step'){ const nm=STEPS[n%5]; play(inst,NOTE[nm]-(inst==='guitar'?12:0),t,.8,out); snd=`${inst} note ${nm}`; }
+  if(kind==='foot'){ const c=['F','C','G'][(n+(id==='B'?1:0))%3]; CH[c].forEach((m,i)=>play(inst,m+12,t+i*(inst==='guitar'?.025:0),v,out)); snd=`${first?'BIG ':''}${inst} ${c} chord`; }
+  if(kind==='jump'){ const c=['G','C','F'][n%3]; [0,7,12].forEach((d,i)=>play(inst,ROOT[c]+12+d,t+i*.012,v,out)); kick(t,v*1.2,out); bass(ROOT[c],t,v,out); snd=`${first?'BIG ':''}${inst} ${c} hit + low thump`; }
+  if(kind==='spin'){ const c=['C','F','G'][n%3]; CH[c].concat(CH[c].map(m=>m+12)).forEach((m,i)=>play(inst,m+12,t+i*S16/2,v*.8,out)); snd=`${first?'BIG ':''}${inst} ${c} sweep up`; }
+  if(first&&kind!=='step') crash(t,1,out);
+  addLog(id,SENSE[kind],first&&kind!=='step'?`new_move: ${kind==='foot'?'foot_up':kind}`:kind,snd);
+  flash(id,kind);
+}
+function pose(id){
+  const pl=P[id]; pl.pose=!pl.pose; span('pose',id,pl.pose);
+  if(pl.pose){ addLog(id,SENSE.pose,'pose_hold',`${pl.inst} note rings`); ringLoop(id); }
+  else addLog(id,'both feet down','pose_end','ring stops');
+  render();
+}
+function ringLoop(id){
+  const pl=P[id]; if(!pl.pose) return;
+  const t=q16(), out=pan(lg.players,id==='A'?-.45:.45), cres=pl.cres&&ctx.currentTime<pl.cres;
+  const p=cres? 1-(pl.cres-ctx.currentTime)/2 : 0;
+  play(pl.inst,(pl.inst==='guitar'?67:79),t,cres?.35+.65*p:.32,out);
+  if(cres&&p>.4) play(pl.inst,(pl.inst==='guitar'?79:91),t,.3*p,out);
+  setTimeout(()=>ringLoop(id),(cres?S16:S16*2)*1000);
+}
+function manip(id,kind,t,out){
+  const pl=P[id];
+  if(kind==='spin'){ pl.cres=ctx.currentTime+2; addLog(id,'gyro spinning fast while in pose','manip: spin','Crescendo on the ringing note'); }
+  else { [0,2,4].forEach(k=>{ bass(36,t+k*S16*2,1.4,out); kick(t+k*S16*2,.7,out); }); addLog(id,'small jumps while in pose','manip: jump','"Doom doom" bass pulses'); }
+  flash(id,kind);
+}
+function tap(id){
+  const pl=P[id], n=ctx.currentTime; pl.taps=pl.taps.filter(x=>n-x<3); pl.taps.push(n);
+  piano(96,n+.01,.15,pan(lg.players,id==='A'?-.45:.45)); flash(id,'tap');
+  if(pl.taps.length>=5){ pl.vote=n; pl.taps=[];
+    const need=players===2?['A','B']:['A'], ok=need.filter(k=>n-P[k].vote<3);
+    addLog(id,'5 ball-of-foot taps within 3 s',`reset_vote (${ok.length}/${need.length})`, ok.length===need.length?'Reset!':'waiting for the other player');
+    if(ok.length===need.length) reset();
+  }
+  render();
+}
+function reset(){
+  master.gain.setTargetAtTime(0,ctx.currentTime,.4);
+  [84,88,91].forEach(m=>bell(m,ctx.currentTime+.1,.4,lg.players));
+  setTimeout(()=>{ LAYERS.forEach((_,i)=>lg[LAYERS[i][0]].gain.setValueAtTime(0,ctx.currentTime)); layersOn=1; swayRun=0; started=false; songOn=false;
+    ['A','B'].forEach(k=>{ const pl=P[k]; if(pl.sway) span('sway',k,false); if(pl.pose) span('pose',k,false); Object.assign(pl,{sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0}); });
+    addLog('A, B','everyone agreed','reset','Song cleared; sway to start a new one'); render(); },1800);
+}
+function swap(){ audio(); const t=q16(); [60,64,67,72,76].forEach((m,i)=>piano(m,t+i*.06,.4,pan(lg.players,-.45+.2*i)));
+  [P.A.inst,P.B.inst]=[P.B.inst,P.A.inst]; addLog('A, B','capacitive sensors on both shoes touched','touch_swap',`Swap: A = ${P.A.inst}, B = ${P.B.inst}`); render(); }
+function sway(id){ audio(); const pl=P[id]; pl.sway=!pl.sway; span('sway',id,pl.sway); tick(0); }
+
+// ---------------------------------------------------------------- UI
+function flash(id,kind){ const b=document.querySelector(`[data-p="${id}"][data-k="${kind}"]`); if(!b) return; b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),160); }
+function buildPlayers(){
+  $('players').innerHTML=['A','B'].map((id,pi)=>`<div class="pl" id="pl${id}" style="${players===1&&id==='B'?'display:none':''}">
+    <h2>Player ${id} <span class="inst" id="inst${id}"></span></h2>
+    <div class="pads">
+      <button class="p" data-p="${id}" data-k="sway" style="--ring:#6aa15c"><span class="c">~</span>Sway<small>${KEYS[id][0].toUpperCase()} · toggle</small></button>
+      ${MOVES.map(([k,l,sym],i)=>`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':''}</small></button>`).join('')}
+      <div class="small" style="grid-column:span 1;align-self:center" id="note${id}"></div>
+    </div></div>`).join('');
+  document.querySelectorAll('.p').forEach(b=>b.addEventListener('click',()=>{ const {p,k}=b.dataset; k==='sway'?sway(p):move(p,k); }));
+  render();
+}
+function render(){
+  $('layers').innerHTML=LAYERS.map(([k,l,s],i)=>`<div class="ly ${songOn&&i<layersOn||(!songOn&&started&&i<layersOn&&0)?'on':''}"><b>${l}</b>${s}</div>`).join('');
+  $('songstate').textContent= songOn? `· playing, ${layersOn} of 5 layers` : started? `· paused (layers kept: ${layersOn})` : '· silent, waiting for someone to sway';
+  ['A','B'].forEach(id=>{ const pl=P[id], el=$('inst'+id); if(!el) return; el.textContent=pl.inst; el.style.background=`var(--${pl.inst})`;
+    $('pl'+id).style.borderColor=`var(--${pl.inst})`;
+    document.querySelectorAll(`[data-p="${id}"]`).forEach(b=>{ b.style.setProperty('--ring', b.dataset.k==='sway'?'#6aa15c':`var(--${pl.inst})`); b.classList.toggle('on',(b.dataset.k==='sway'&&pl.sway)||(b.dataset.k==='pose'&&pl.pose)); });
+    $('note'+id).textContent= pl.pose? 'In pose: Spin = crescendo, Jump = bass pulses' : pl.taps.length? `taps: ${pl.taps.length}/5` : ''; });
+  const left=layersOn>=5?0:Math.max(0,8-swayRun);
+  $('next').textContent= layersOn>=5? 'full song' : left.toFixed(1);
+  $('nextbar').style.width= layersOn>=5? '100%' : `${(swayRun/8)*100}%`;
+  if(ctx) $('volbar').style.width=`${Math.min(1,master.gain.value)*100}%`;
+}
+
+// ---------------------------------------------------------------- debug timeline canvas
+const cv=$('tl'), cx=cv.getContext('2d');
+function draw(){
+  const W=cv.clientWidth, H=cv.clientHeight, dpr=devicePixelRatio||1; if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+  cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
+  const cs=getComputedStyle(document.body), ink=cs.color, L=W<520?44:70, T=now(), a=Math.max(0,T-60), X=t=>L+(W-L-8)*(t-a)/60;
+  const lanes=[['A',14],['B',62],['ev',110]]; cx.font='12px DM Sans, sans-serif'; cx.fillStyle=ink; cx.globalAlpha=.7;
+  cx.fillText('Player A',4,32); cx.fillText('Player B',4,80); cx.fillText('Events',4,124); cx.fillText('Layers',4,204);
+  cx.globalAlpha=.15; for(let s=Math.ceil(a/5)*5;s<=T;s+=5){ cx.fillRect(X(s),8,1,H-24); } cx.globalAlpha=.6; if(W>=520) for(let s=Math.ceil(a/10)*10;s<=T;s+=10) cx.fillText(s+' s',X(s)-8,H-4);
+  cx.globalAlpha=1;
+  spans.forEach(s=>{ const y=s.p==='A'?14:62, x0=X(Math.max(a,s.a)), x1=X(s.b??T); if(x1<L) return; cx.fillStyle=s.kind==='sway'?'#8fbf7f':'#b79be0'; cx.fillRect(x0,y+(s.kind==='pose'?22:0),Math.max(2,x1-x0),s.kind==='pose'?12:22); });
+  marks.forEach(m=>{ if(m.t<a) return; const x=X(m.t); const y=m.p==='A'?42:m.p==='B'?90:120; cx.fillStyle=m.ev.startsWith('new_move')?'#d6455d':m.ev.startsWith('layer')?'#3f7fd9':ink; cx.beginPath(); cx.arc(x,m.p.length>1?120:y,4,0,7); cx.fill(); });
+  const ev=marks.filter(m=>m.t>=a).slice(-4); cx.fillStyle=ink; cx.font='11px DM Sans, sans-serif'; ev.forEach((m,i)=>{ const x=Math.min(X(m.t)+6,W-130); cx.fillText(m.ev,x,132+i*12); });
+  const LC=['#8fb8de','#7fc08f','#e3a86a','#e0899a','#b39ddc'];
+  for(let i=0;i<5;i++){ const y=180+i*9; cx.fillStyle='rgba(127,127,127,.15)'; cx.fillRect(L,y,W-L-8,7); cx.fillStyle=LC[i];
+    for(let j=1;j<hist.length;j++){ const [ta,n]=hist[j-1], tb=hist[j][0]; if(n>i&&tb>a) cx.fillRect(X(Math.max(a,ta)),y,X(tb)-X(Math.max(a,ta))+.5,7); } }
+  render(); requestAnimationFrame(draw);
+}
+
+// ---------------------------------------------------------------- example session (same as the timeline in the doc)
+const SCRIPT=[[0,'A','sway'],[12,'A','sway'],[14,'A','sway'],[14,'B','sway'],[24,'A','sway'],[24,'A','foot'],[27,'A','step'],[28,'A','step'],[29,'A','step'],[30,'A','sway'],
+  [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
+  ...[0,1,2,3,4].flatMap(i=>[[50+i*.38,'A','tap'],[50.12+i*.38,'B','tap']]),[54.5,'A','sway'],[62,'A','sway']];
+function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
+$('demo').onclick=()=>{ audio(); stopAll(); setMode(2); ctx.resume();
+  const base=performance.now(); addLog('—','—','example_session_start','following the doc timeline');
+  SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):move(id,k); },t*1000))); };
+$('stopall').onclick=stopAll;
+$('snap').onclick=()=>{ snap=!snap; $('snap').textContent=`Snap to beat: ${snap?'on':'off'}`; $('snap').classList.toggle('on',snap); };
+function setMode(n){ players=n; $('mode1').classList.toggle('on',n===1); $('mode2').classList.toggle('on',n===2); if(n===1&&P.B.sway) sway('B'); buildPlayers(); if(typeof buildActs==='function') buildActs(); }
+$('mode1').onclick=()=>setMode(1); $('mode2').onclick=()=>setMode(2);
+$('touch').onclick=swap;
+$('clear').onclick=()=>{ log=[]; marks=[]; $('rows').innerHTML=''; };
+$('copy').onclick=async()=>{ const csv='time_s,player,sensor,event,sound\n'+[...log].reverse().map(r=>[r.t.toFixed(2),r.p,r.sensor,r.ev,r.snd].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  try{ await navigator.clipboard.writeText(csv); $('copy').textContent='Copied'; }catch(e){ $('copy').textContent='Copy blocked'; } setTimeout(()=>$('copy').textContent='Copy log (CSV)',1500); };
+addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.repeat) return; const k=e.key.toLowerCase();
+  if(k===' '){ e.preventDefault(); return swap(); }
+  for(const id of ['A','B']){ const i=KEYS[id].indexOf(k); if(i<0||(id==='B'&&players===1)) continue; i===0?sway(id):move(id,MOVES[i-1][0]); } });
+buildPlayers();
+
+// ---------------------------------------------------------------- stick figures
+const SV=$('stage'), NS='http://www.w3.org/2000/svg', GROUND=262;
+const F={}; ['A','B'].forEach(id=>F[id]={lift:[0,0],target:[0,0],drag:-1,up:[false,false],peak:[0,0],jy:0,jv:0,jumping:false,spin:0,spinning:0,tapping:0,touchX:0,el:{}});
+function mk(tag,attrs,parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||SV).appendChild(e); return e; }
+mk('line',{x1:10,y1:GROUND+2,x2:510,y2:GROUND+2,stroke:'currentColor','stroke-width':3,opacity:.35});
+['A','B'].forEach(id=>{
+  const f=F[id], g=mk('g',{}); f.el.g=g;
+  f.el.tag=mk('text',{'text-anchor':'middle','font-size':14,'font-weight':700});
+  ['legL','legR','torso','armL','armR'].forEach(k=>f.el[k]=mk('polyline',{class:'fig-ink'},g));
+  f.el.head=mk('circle',{r:16,class:'fig-ink'},g);
+  [0,1].forEach(i=>{ f.el['foot'+i]=mk('circle',{r:9,fill:'currentColor'},g);
+    const hit=mk('circle',{r:24,fill:'transparent',class:'foot','data-p':id,'data-i':i},g); f.el['hit'+i]=hit;
+    hit.addEventListener('pointerdown',e=>{ audio(); hit.setPointerCapture(e.pointerId); f.drag=i; });
+    hit.addEventListener('pointermove',e=>{ if(f.drag!==i) return; const pt=SV.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY; const q=pt.matrixTransform(SV.getScreenCTM().inverse()); f.lift[i]=Math.max(0,Math.min(1,(GROUND-q.y)/95)); });
+    hit.addEventListener('pointerup',()=>{ f.drag=-1; f.target[i]=0; }); hit.addEventListener('pointercancel',()=>{ f.drag=-1; f.target[i]=0; }); });
+});
+const cx0=id=> players===1? 260 : (id==='A'?170:350);
+function knee(hx,hy,fx,fy,dir){ const dx=fx-hx, dy=fy-hy, d=Math.min(Math.hypot(dx,dy),99.5), L=50, h=Math.sqrt(Math.max(0,L*L-(d/2)**2)); const mx=hx+dx/2, my=hy+dy/2, nx=-dy/(Math.hypot(dx,dy)||1), ny=dx/(Math.hypot(dx,dy)||1); return [mx+dir*nx*h, my+dir*ny*h]; }
+let lastT=performance.now();
+function figFrame(){
+  const nowp=performance.now(), dt=Math.min(.05,(nowp-lastT)/1000); lastT=nowp;
+  ['A','B'].forEach(id=>{
+    const f=F[id], pl=P[id], show=!(players===1&&id==='B'); f.el.g.style.display=show?'':'none'; f.el.tag.style.display=show?'':'none'; if(!show) return;
+    if(pl.pose) f.target[1]=Math.max(f.target[1],.55);
+    [0,1].forEach(i=>{ if(f.drag!==i) f.lift[i]+=(f.target[i]-f.lift[i])*Math.min(1,dt*12); });
+    if(f.jumping){ f.jv-=900*dt; f.jy+=f.jv*dt; if(f.jy<=0){ f.jy=0; f.jumping=false; f.target=[0,pl.pose?.55:0]; } }
+    if(f.spinning>0){ f.spinning-=dt; f.spin+=dt*Math.PI*2/.8; } else f.spin=0;
+    // events from the figure's body: crossing points act like the shoe sensors
+    if(!f.jumping&&!f.tapping&&!pl.pose) [0,1].forEach(i=>{
+      const l=f.lift[i]; if(l>.08) f.peak[i]=Math.max(f.peak[i],l);
+      if(l>=.35&&!f.up[i]){ f.up[i]=true; if(f.lift[1-i]<.2) move(id,'foot'); }
+      if(l<.06&&f.peak[i]>0){ if(f.peak[i]<.35&&f.peak[i]>.1) move(id,'step'); f.peak[i]=0; f.up[i]=false; } });
+    if(pl.pose){ f.peak=[0,0]; f.up=[false,false]; }
+    const t=nowp/1000, sway=pl.sway? Math.sin(t*Math.PI*2*.7)*9 : 0;
+    const X=cx0(id)+f.touchX*(id==='A'?1:-1), hipY=GROUND-104-f.jy, hip=[X,hipY], sh=[X,hipY-72];
+    const sx=Math.cos(f.spin)||.001;
+    f.el.g.setAttribute('transform',`rotate(${sway} ${X} ${GROUND}) translate(${X} 0) scale(${sx.toFixed(3)} 1) translate(${-X} 0)`);
+    f.el.g.style.color=`var(--${pl.inst})`;
+    const feet=[0,1].map(i=>{ const back=pl.pose&&i===1; const fx=X+(i?1:-1)*20+(back?38:0)+(i===0?f.touchX*.0:0); return [fx,GROUND-f.lift[i]*95-f.jy]; });
+    if(f.touchX>0){ const inner=id==='A'?1:0; feet[inner][0]+=(id==='A'?1:-1)*f.touchX*.8; }
+    const legs=feet.map((ft,i)=>{ const hx=X+(i?8:-8), k=knee(hx,hipY,ft[0],ft[1],i?-1:1); return `${hx},${hipY} ${k[0].toFixed(1)},${k[1].toFixed(1)} ${ft[0].toFixed(1)},${ft[1].toFixed(1)}`; });
+    f.el.legL.setAttribute('points',legs[0]); f.el.legR.setAttribute('points',legs[1]);
+    f.el.torso.setAttribute('points',`${X},${hipY} ${X},${sh[1]}`);
+    const up=pl.pose||f.jumping; const arm=(d)=> up? `${X},${sh[1]+6} ${X+d*30},${sh[1]-26} ${X+d*38},${sh[1]-58}` : `${X},${sh[1]+6} ${X+d*26},${sh[1]+38} ${X+d*30},${sh[1]+70}`;
+    f.el.armL.setAttribute('points',arm(-1)); f.el.armR.setAttribute('points',arm(1));
+    f.el.head.setAttribute('cx',X); f.el.head.setAttribute('cy',sh[1]-22);
+    f.el.tag.setAttribute('x',X); f.el.tag.setAttribute('y',sh[1]-48); f.el.tag.setAttribute('fill',`var(--${pl.inst})`); f.el.tag.style.display=show?'':'none'; f.el.tag.textContent=`${id} · ${pl.inst}`;
+    [0,1].forEach(i=>{ f.el['foot'+i].setAttribute('cx',feet[i][0]); f.el['foot'+i].setAttribute('cy',feet[i][1]); f.el['hit'+i].setAttribute('cx',feet[i][0]); f.el['hit'+i].setAttribute('cy',feet[i][1]); });
+    // simulated sensor readout
+    const down=i=>f.lift[i]<.08&&f.jy<=0, s=$('sens'+id); if(!s) return;
+    const vals=[['Heel L',down(0)&&!f.tapping?1:0],['Ball L',down(0)?1:0],['Heel R',down(1)&&!f.tapping?1:0],['Ball R',down(1)||f.tapping&&f.lift[1]<.08?1:0],['Gyro',Math.min(1,Math.abs(sway)/9*.6+(f.spinning>0?1:0))],['Accel',Math.min(1,f.jy/40+(f.jumping?.3:0))],['Touch',f.touchX>25?1:0],['Air',down(0)||down(1)?0:1]];
+    s.innerHTML=vals.map(([k,v])=>`<div>${k}<i><b style="width:${(v*100).toFixed(0)}%"></b></i></div>`).join('');
+  });
+  requestAnimationFrame(figFrame);
+}
+function raise(id,i){ audio(); const f=F[id]; f.target[i]=.8; setTimeout(()=>f.target[i]=0,900); }
+function walk(id,n=3){ audio(); for(let k=0;k<n;k++) setTimeout(()=>{ const i=k%2, f=F[id]; f.target[i]=.25; setTimeout(()=>f.target[i]=0,220); },k*520); }
+function jump(id){ audio(); const f=F[id]; if(f.jumping) return; f.jumping=true; f.jv=330; f.target=[.25,.25]; move(id,'jump'); }
+function spin(id){ audio(); F[id].spinning=.8; move(id,'spin'); }
+function tapFoot(id){ audio(); const f=F[id]; f.tapping=1; for(let k=0;k<5;k++){ setTimeout(()=>{ f.target[1]=.12; setTimeout(()=>{ f.target[1]=0; move(id,'tap'); },120); },k*330); } setTimeout(()=>f.tapping=0,5*330+300); }
+function touchFeet(){ audio(); ['A','B'].forEach(k=>F[k].touchX=0); let t=0; const iv=setInterval(()=>{ t+=.05; const v=Math.sin(Math.min(1,t/1.2)*Math.PI)*40; F.A.touchX=F.B.touchX=v; if(t>=.55&&!touchFeet.done){ touchFeet.done=true; swap(); } if(t>=1.2){ clearInterval(iv); F.A.touchX=F.B.touchX=0; touchFeet.done=false; } },50); }
+const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin',id=>spin(id)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)]];
+function buildActs(){
+  $('acts').innerHTML=['A','B'].map(id=>`<div class="act" style="${players===1&&id==='B'?'display:none':''}"><h3>Player ${id}</h3><div class="row">${ACTS.map(([l],i)=>`<button class="pill" data-fp="${id}" data-fa="${i}">${l}</button>`).join('')}${id==='A'&&players===2?'<button class="pill" data-touch="1" style="border-color:#3aa65a">Touch shoes</button>':''}</div><div class="sens" id="sens${id}"></div></div>`).join('');
+  document.querySelectorAll('[data-fp]').forEach(b=>b.addEventListener('click',()=>{ audio(); ACTS[+b.dataset.fa][1](b.dataset.fp); }));
+  const tb=document.querySelector('[data-touch]'); if(tb) tb.addEventListener('click',touchFeet);
+}
+$('cmdform').addEventListener('submit',e=>{ e.preventDefault(); audio();
+  const raw=$('cmd').value.toLowerCase(); let id=$('cmdwho').value; if(/\bplayer b\b|\bb\b/.test(raw)) id='B'; else if(/\bplayer a\b/.test(raw)) id='A'; if(players===1) id='A';
+  const done=[]; const say=x=>done.push(x);
+  if(/touch|swap/.test(raw)){ touchFeet(); say('touch shoes'); }
+  if(/stop sway|stop/.test(raw)){ if(P[id].sway) sway(id); say('stop swaying'); }
+  else if(/sway|rock|dance side/.test(raw)){ if(!P[id].sway) sway(id); say('sway'); }
+  if(/pose|dancer|ballet/.test(raw)){ pose(id); say("dancer's pose"); }
+  if(/(raise|lift|kick).*(left)|left.*(leg|foot)/.test(raw)){ raise(id,0); say('raise left leg'); }
+  else if(/(raise|lift|kick).*(right)|right.*(leg|foot)/.test(raw)){ raise(id,1); say('raise right leg'); }
+  else if(/raise|lift|leg up|foot up|feet up/.test(raw)){ raise(id,1); say('raise a leg'); }
+  if(/step|walk|march/.test(raw)){ walk(id); say('walk 3 steps'); }
+  if(/jump|hop/.test(raw)){ jump(id); say('jump'); }
+  if(/spin|twirl|turn/.test(raw)){ setTimeout(()=>spin(id),done.includes('jump')?500:0); say('spin'); }
+  if(/tap/.test(raw)){ tapFoot(id); say('tap ×5'); }
+  $('cmdsay').textContent= done.length? `Player ${id}: ${done.join(', ')}` : 'Try: sway, raise your left leg, jump, spin, pose, walk, tap, touch shoes';
+});
+function showView(){ const fig=location.hash==='#figures'; $('viewFig').hidden=!fig; $('viewBoard').hidden=fig; $('tabFig').classList.toggle('on',fig); $('tabBoard').classList.toggle('on',!fig); }
+addEventListener('hashchange',showView); showView();
+buildActs(); requestAnimationFrame(figFrame);
+
+}
+</script>
+</body>
+</html>
