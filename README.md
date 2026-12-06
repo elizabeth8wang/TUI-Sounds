@@ -1,46 +1,59 @@
 # TUI Sounds
 
-Sounds and a playable prototype for **Tui**, a pair of wearable shoes that turn kids' movement into sound. It's built so two kids (ages 7 to 8) can make up worlds and songs together by moving.
+Sounds and a playable prototype for **Tui** song mode: wearable shoes that let two kids (ages 7 to 8) build a song together by moving. Swaying grows the song, new moves add notes, and touching shoes swaps instruments.
 
 ## Song mode board
 
-`index.html` is the interactive prototype. Open it in a browser (or turn on GitHub Pages for this repo) and click anywhere to start the audio.
+`index.html` is the interactive prototype. Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap) plus "touch shoes" to swap instruments.
-- **Stick figures tab:** drag a figure's foot up, use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows a live readout of the sensors it would trigger.
-- **The song:** swaying starts a soft melody that gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: hi-hat, bass, snare, then chords. A player's first new move plays a big sound, and repeating a move plays the next note. Both players tapping 5 times resets the song.
+- **Stick figures tab:** drag a figure's foot up, use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
-- **Snap to beat** (off by default) makes player sounds wait for the next 16th note so they always land in time.
+- **Snap to beat** (off by default) makes player sounds wait for the next 16th note.
 
-Player A starts on piano and Player B on guitar. Keyboard: Player A `Q W E R T Y U`, Player B `A S D F G H J`, space = touch shoes.
+Keyboard: Player A `Q W E R T Y U`, Player B `A S D F G H J`, space = touch shoes.
 
-The board's sounds are synthesized in the browser as stand-ins for Cass's demo song parts (key of C, 96 BPM, chords F, C, G).
+## How the song works
 
-## Sounds, named by movement
+- **Sway:** a soft melody starts and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: hi-hat, bass, snare, chords. Stopping fades the music to silence; swaying again brings it back with the layers kept.
+- **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
+- **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
+- **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
+- **Reset:** every player taps 5 times.
 
-Every file is named after the movement that triggers it.
+Everything is in the key of C at 96 BPM, chords F, C, G, so any sound fits with any other.
 
-| Folder | World | Movements |
+## Sounds
+
+| Folder | What's in it |
+|---|---|
+| `sounds/1_song-layers` | The background song as five 10-second loops that line up and stack: `1_soft-melody`, `2_hi-hat`, `3_bass`, `4_snare`, `5_chords`. Start them together and turn each one up as it joins. |
+| `sounds/2_player-piano` | Every player move on piano (see below). |
+| `sounds/3_player-guitar` | The same moves on guitar. |
+| `sounds/4_shared` | `first-new-move_crash` (play on top of a move the first time), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
+| `sounds/demos` | `song_mode_demo.wav`, the 55-second walkthrough. |
+
+Player files (same names in the piano and guitar folders):
+
+| Move | Files | How to play them |
 |---|---|---|
-| `sounds/1_ambiguous` | Ambiguous sounds (no theme) | step, jump, take-off, feet-up, kick |
-| `sounds/2_jungle` | Jungle | step, jump, feet-up, point-toes, take-off |
-| `sounds/3_music` | Music | step (kid A notes 1 to 5, kid B notes 1 to 6), jump, touch-feet, stand-together_start-beat |
-| `sounds/4_superpowers` | Superpowers | step, tiptoe, jump, small-hop, run, take-off, kick, feet-up, swing-feet, point-toes, touch-feet, hold-a-pose |
-| `sounds/5_ocean` | Underwater | step, jump, run, kick, feet-up, swing-feet, hold-a-pose, touch-feet |
-
-- Each folder's `more_sounds/` has the variations, loops and extra layers for that world (for example rain loops, run loops, alternate steps).
-- `sounds/demos/` has full listen-only demos, including `song_mode_demo.wav` (the song mode walkthrough).
-- `sounds/SOUNDBOARD_README.txt` maps each sound to a shape for the Wizard-of-Oz soundboard test.
-
-All notes are in the same scale, so any combination sounds good together.
+| Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
+| Foot up | `foot-up_chord-1-F`, `-2-C`, `-3-G` | Next chord each time |
+| Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
+| Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
+| Pose | `pose_ring-loop` | Loop while the pose is held |
+| Spin during pose | `pose_plus-spin_crescendo` | Once, over the ring |
 
 ## Source
 
-`source/` has the Python scripts (numpy and scipy) that generate every sound. `jungle_lib.py` is the shared synthesis library, and `sensor_engine.py` simulates the shoe sensors (heel and ball pressure, accelerometer, gyro, distance) to render the sensor demos. The scripts still point at the folders they were written in, so update the paths before running them.
+- `source/make_song_sounds.py` regenerates every file in `sounds/` except the demo (Python with numpy and scipy).
+- `source/make_song_demo.py` renders `sounds/demos/song_mode_demo.wav`.
+
+## Archive
+
+`archive/` holds the earlier sound directions we tested before song mode (ambiguous sounds, jungle, music, superpowers and underwater), each named by movement, plus the scripts that made them. The snow-crunch sounds in `archive/sounds/1_ambiguous` are made from "Footsteps, Snow, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org, licensed CC BY 4.0. Everything else was synthesized for this project.
 
 ## Hardware (per shoe)
 
 Seeed XIAO ESP32-C6, MPU-6050 (accelerometer + gyro), VL53L1X time-of-flight sensor, 2× FSR402 (heel and ball of foot), and a capacitive pad on the inside of the shoe for touching shoes.
-
-All sounds were synthesized for this project, except the snow-crunch sounds in `1_ambiguous` (step, jump, tiptoe, landing and the running crunches), which are made from "Footsteps, Snow, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org, licensed CC BY 4.0.

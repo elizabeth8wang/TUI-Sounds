@@ -1,0 +1,267 @@
+"""Song mode sound set: every sound the song mode board uses, as individual files.
+
+Key of C, 96 BPM, 4-bar loop F | C | G | C (10 s). Same instruments as song_mode_demo.wav.
+Writes to ../sounds/:
+  1_song-layers/     five 10 s loops that stack in time (melody, hi-hat, bass, snare, chords)
+  2_player-piano/    every player move on piano
+  3_player-guitar/   every player move on guitar
+  4_shared/          sounds that aren't tied to one instrument (first-move crash, swap, reset)
+  demos/             song_mode_demo.wav (55 s walkthrough)
+Run from this folder:  python3 make_song_sounds.py
+"""
+import os
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt, fftconvolve
+
+SR = 44100
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
+rng = np.random.default_rng(11)
+secs = lambda s: int(round(s * SR))
+hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+
+BPM = 96
+BEAT = 60 / BPM
+E8, S16, BAR = BEAT / 2, BEAT / 4, 4 * BEAT
+LOOP = 4 * BAR
+PROG = ["F", "C", "G", "C"]
+CH = {"F": [53, 57, 60], "C": [48, 52, 55], "G": [43, 47, 50]}
+ROOT = {"F": 41, "C": 36, "G": 43}
+NOTE = {"C": 72, "D": 74, "E": 76, "G": 79, "B": 83}
+STEPS = ["C", "D", "E", "G", "B"]
+MEL = [("C", 0), ("E", 2), ("G", 4), ("E", 6), ("G", 8), ("E", 10), ("D", 12), ("C", 14),
+       ("D", 16), ("B", 18), ("D", 20), ("G", 22), ("C", 24), ("E", 26), ("C", 28)]
+
+
+# ---------------------------------------------------------------- helpers
+def filt(x, kind, f, order=4):
+    return sosfilt(butter(order, f, btype=kind, fs=SR, output="sos"), x)
+
+
+def stereo(n):
+    return np.zeros((n, 2))
+
+
+def pan(x, p):
+    p = np.clip(p, -1, 1)
+    return np.stack([x * np.cos((p + 1) * np.pi / 4), x * np.sin((p + 1) * np.pi / 4)], axis=1)
+
+
+def place(buf, x, t, wrap=False):
+    i = secs(t)
+    if x.ndim == 1:
+        x = pan(x, 0)
+    if wrap:
+        idx = (np.arange(len(x)) + i) % len(buf)
+        np.add.at(buf, idx, x)
+        return
+    j = min(len(buf), i + len(x))
+    if j > i:
+        buf[i:j] += x[: j - i]
+
+
+def reverb(st, rt=1.2, wet=0.18, circular=False):
+    n = secs(rt)
+    t = np.arange(n) / SR
+    ir = rng.standard_normal(n) * np.exp(-6.9 * t / rt)
+    ir = filt(ir, "lowpass", 7000)
+    ir /= np.sqrt(np.sum(ir ** 2))
+    out = st.copy()
+    for c in range(2):
+        if circular:
+            y = fftconvolve(np.tile(st[:, c], 2), ir)[len(st): 2 * len(st)]
+        else:
+            y = fftconvolve(st[:, c], ir)[: len(st)]
+        out[:, c] = st[:, c] * (1 - wet) + y * wet * 1.5
+    return out
+
+
+def fade(x, a=0.005, b=0.05):
+    x = x.copy()
+    na, nb = secs(a), secs(b)
+    if na:
+        x[:na] *= np.linspace(0, 1, na)[:, None]
+    if nb:
+        x[-nb:] *= np.linspace(1, 0, nb)[:, None]
+    return x
+
+
+def save(rel, x, peak_db=-3, norm=True):
+    path = os.path.join(OUT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if x.ndim == 1:
+        x = pan(x, 0)
+    if norm:
+        x = x / (np.max(np.abs(x)) + 1e-12) * 10 ** (peak_db / 20)
+    wavfile.write(path, SR, (np.clip(x, -1, 1) * 32767).astype(np.int16))
+    return x
+
+
+# ---------------------------------------------------------------- instruments
+def piano(m, dur=1.6, amp=1.0):
+    f = hz(m); n = secs(dur); t = np.arange(n) / SR
+    x = np.zeros(n)
+    for k, a in enumerate([1.0, 0.55, 0.3, 0.18, 0.1, 0.06], start=1):
+        fk = f * k * (1 + 0.0004 * k * k)
+        if fk < SR / 2 - 500:
+            x += a * np.sin(2 * np.pi * fk * t) * np.exp(-t * (1.2 + 0.9 * k))
+    x += 0.15 * filt(rng.standard_normal(n), "highpass", 2000) * np.exp(-t / 0.004)
+    x *= np.minimum(t / 0.002, 1) * np.minimum((dur - t) / 0.05, 1)
+    return x * amp / 2.0
+
+
+def guitar(m, dur=1.8, amp=1.0, bright=0.5):
+    f = hz(m); n = secs(dur); N = int(SR / f)
+    buf = rng.uniform(-1, 1, N) * (0.5 + 0.5 * bright)
+    out = np.zeros(n)
+    for i in range(n):
+        j = i % N
+        out[i] = buf[j]
+        buf[j] = 0.996 * 0.5 * (buf[j] + buf[(j + 1) % N])
+    out = filt(out, "highpass", 70, 2)
+    t = np.arange(n) / SR
+    return out / (np.max(np.abs(out)) + 1e-9) * amp * 0.7 * np.minimum((dur - t) / 0.05, 1)
+
+
+INST = {"piano": piano, "guitar": guitar}
+
+
+def chord(inst, midis, amp=1.0, gap=None, dur=2.2):
+    gap = (0.025 if inst == "guitar" else 0.0) if gap is None else gap
+    x = np.zeros(secs(dur + 0.3))
+    for i, m in enumerate(midis):
+        s_ = INST[inst](m, dur, amp)
+        o = secs(i * gap)
+        x[o:o + len(s_)] += s_
+    return x
+
+
+def bell(m, dur=1.4, amp=1.0):
+    f = hz(m); t = np.arange(secs(dur)) / SR
+    x = sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-d * t) for r, a, d in [(1, 1, 2.2), (2.76, 0.25, 5), (5.4, 0.08, 8)])
+    return x * np.minimum(t / 0.003, 1) * amp
+
+
+def hat(amp=1.0):
+    n = secs(0.08); t = np.arange(n) / SR
+    return filt(rng.standard_normal(n), "highpass", 7000) * np.exp(-t / 0.018) * amp * 0.5
+
+
+def snare(amp=1.0):
+    n = secs(0.3); t = np.arange(n) / SR
+    x = filt(rng.standard_normal(n), "bandpass", [1200, 7000], 2) * np.exp(-t / 0.07) * 0.8
+    return (x + np.sin(2 * np.pi * 185 * t) * np.exp(-t / 0.05) * 0.6) * amp
+
+
+def kick(amp=1.0):
+    n = secs(0.4); t = np.arange(n) / SR
+    f = 45 + 70 * np.exp(-t / 0.035)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.16) * amp
+
+
+def bass(m, dur=0.55, amp=1.0):
+    f = hz(m); n = secs(dur); t = np.arange(n) / SR
+    saw = 2 * ((f * t) % 1) - 1
+    x = filt(saw, "lowpass", 500) * 0.6 + np.sin(2 * np.pi * f * t) * 0.7
+    return x * np.minimum(t / 0.005, 1) * np.exp(-t / 0.35) * amp
+
+
+def pad(ch, dur, amp=1.0):
+    n = secs(dur); t = np.arange(n) / SR
+    x = np.zeros(n)
+    for m in ch:
+        for d in (-0.15, 0.15):
+            x += np.sin(2 * np.pi * hz(m + 12) * (1 + d / 100) * t) + 0.3 * np.sin(4 * np.pi * hz(m + 12) * t)
+    return x * np.minimum(t / 0.25, 1) * np.minimum((dur - t) / 0.3, 1) * amp / 6
+
+
+def crash(amp=1.0):
+    n = secs(2.5); t = np.arange(n) / SR
+    return filt(filt(rng.standard_normal(n), "highpass", 3500), "lowpass", 12000) * np.exp(-t / 0.8) * amp * 0.35
+
+
+def thump(amp=1.0, dur=0.8):
+    n = secs(dur); t = np.arange(n) / SR
+    f = 38 + 60 * np.exp(-t / 0.06)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.3) * amp
+
+
+# ---------------------------------------------------------------- 1. song layers (10 s loops, stack in time)
+print("1_song-layers")
+n = secs(LOOP)
+lay = {k: stereo(n) for k in ["1_soft-melody", "2_hi-hat", "3_bass", "4_snare", "5_chords"]}
+for b, c in enumerate(PROG):
+    bt = b * BAR
+    for e in range(8):
+        place(lay["2_hi-hat"], pan(hat(0.9 if e % 2 == 0 else 0.55), 0.3), bt + e * E8, wrap=True)
+    for beat in (0, 2):
+        place(lay["3_bass"], bass(ROOT[c], 0.6) + np.pad(kick(0.7), (0, secs(0.2))), bt + beat * BEAT, wrap=True)
+    place(lay["3_bass"], bass(ROOT[c] + 12, 0.3, 0.6), bt + 3.5 * BEAT, wrap=True)
+    for beat in (1, 3):
+        place(lay["4_snare"], pan(snare(0.8), -0.1), bt + beat * BEAT, wrap=True)
+    place(lay["5_chords"], pad(CH[c], BAR), bt, wrap=True)
+for nm, slot in MEL:
+    place(lay["1_soft-melody"], pan(bell(NOTE[nm] - 12, 1.2, 0.8), 0.15), slot * E8, wrap=True)
+LVL = {"1_soft-melody": -6, "2_hi-hat": -8, "3_bass": -6, "4_snare": -10, "5_chords": -10}
+for k, x in lay.items():
+    save(f"1_song-layers/{k}_loop.wav", reverb(x, 1.2, 0.15, circular=True), LVL[k])
+
+# ---------------------------------------------------------------- 2-3. player sounds, one folder per instrument
+for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar")):
+    print(folder)
+    off = 0 if inst == "piano" else -12
+    p = -0.3 if inst == "piano" else 0.3
+    lift = 0 if inst == "piano" else 3          # guitar plucks peak fast and read quieter; even them out
+    for i, nm in enumerate(STEPS, start=1):
+        save(f"{folder}/step_note-{i}-{nm}.wav", fade(pan(INST[inst](NOTE[nm] + off, 1.6, 0.8), p), 0, 0.1), -6 + lift)
+    for i, c in enumerate(["F", "C", "G"], start=1):
+        save(f"{folder}/foot-up_chord-{i}-{c}.wav", fade(pan(chord(inst, [m + 12 for m in CH[c]] + [CH[c][0] + 24]), p), 0, 0.2), -3 + lift)
+    for i, c in enumerate(["G", "C", "F"], start=1):
+        x = chord(inst, [ROOT[c] + 12 + d for d in (0, 7, 12)], 1.0, 0.012)
+        x[: secs(0.8)] += thump(0.9)
+        x[: secs(0.55)] += bass(ROOT[c], 0.55, 0.8)
+        save(f"{folder}/jump_hit-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -2)
+    for i, c in enumerate(["C", "F", "G"], start=1):
+        ms = [m + 12 for m in CH[c]] + [m + 24 for m in CH[c]]
+        x = np.zeros(secs(2.6))
+        for k, m in enumerate(ms):
+            s_ = INST[inst](m, 1.8, 0.8)
+            o = secs(k * S16 / 2)
+            x[o:o + len(s_)] += s_
+        save(f"{folder}/spin_sweep-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
+    ring_m = 67 if inst == "guitar" else 79
+    x = np.zeros(secs(2.5 + 1.5))
+    for k in range(int(2.5 / E8)):
+        s_ = INST[inst](ring_m, 0.8, 0.35)
+        o = secs(k * E8)
+        x[o:o + len(s_)] += s_
+    save(f"{folder}/pose_ring-loop.wav", pan(x[: secs(2.5)], p), -9 + lift)
+    x = np.zeros(secs(3.5))
+    for k in range(int(2 / S16)):
+        q = k * S16 / 2
+        s_ = INST[inst](ring_m, 0.6, 0.35 + 0.65 * q)
+        o = secs(k * S16)
+        x[o:o + len(s_)] += s_
+        if q > 0.4:
+            s2 = INST[inst](ring_m + 12, 0.5, 0.3 * q)
+            x[o:o + len(s2)] += s2
+    save(f"{folder}/pose_plus-spin_crescendo.wav", fade(pan(x, p), 0, 0.3), -3 + lift)
+
+# ---------------------------------------------------------------- 4. shared
+print("4_shared")
+x = np.zeros(secs(1.8))
+for k in range(3):
+    o = secs(k * 2 * E8)
+    s_ = bass(36, 0.5, 1.4) + thump(0.6, 0.5)
+    x[o:o + len(s_)] += s_
+save("4_shared/pose_plus-jump_doom-doom.wav", fade(pan(x, 0), 0, 0.2), -8)
+save("4_shared/first-new-move_crash.wav", fade(pan(crash(1.0), 0), 0, 0.3), -8)
+x = np.zeros(secs(2.4))
+for i, m in enumerate([60, 64, 67, 72, 76]):
+    s_ = piano(m, 0.9, 0.5); o = secs(i * 0.06); x[o:o + len(s_)] += s_
+g = chord("guitar", [52, 55, 60, 64], 0.6, 0.04, 1.8); o = secs(0.3); x[o:o + len(g)] += g[: len(x) - o]
+save("4_shared/touch-shoes_swap.wav", fade(reverb(pan(x, 0), 1.2, 0.2), 0, 0.3), -4)
+save("4_shared/reset_tap.wav", fade(pan(piano(96, 0.2, 0.3), 0), 0, 0.05), -14)
+x = bell(84, 1.6, 0.5) + bell(88, 1.6, 0.4) + bell(91, 1.6, 0.35)
+save("4_shared/reset_everyone-agreed.wav", fade(reverb(pan(x, 0), 1.6, 0.3), 0, 0.3), -6)
+print("done")

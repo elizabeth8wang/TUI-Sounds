@@ -7,7 +7,9 @@ Player A = piano, Player B = guitar (swap at 36 s).
 import sys
 import numpy as np
 
-sys.path.insert(0, "/home/claude/tui/jungle")
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "archive", "source"))   # shared synth helpers (jungle_lib.py)
 from jungle_lib import SR, secs, place, fade, reverb, highpass, lowpass, bandpass, save, pan_mono, stereo  # noqa: E402
 
 rng = np.random.default_rng(7)
@@ -212,4 +214,4 @@ place(players, pan_mono(riser, 0), 52.1)
 mix += players
 mix = reverb(mix, rng, 1.4, 0.16)
 mix = mix / np.max(np.abs(mix)) * 10 ** (-1.5 / 20)
-save("/home/claude/tui/song/song_mode_demo.wav", fade(mix, 0.05, 1.5))
+save(os.path.join(HERE, "..", "sounds", "demos", "song_mode_demo.wav"), fade(mix, 0.05, 1.5))
