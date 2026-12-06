@@ -264,4 +264,41 @@ save("4_shared/touch-shoes_swap.wav", fade(reverb(pan(x, 0), 1.2, 0.2), 0, 0.3),
 save("4_shared/reset_tap.wav", fade(pan(piano(96, 0.2, 0.3), 0), 0, 0.05), -14)
 x = bell(84, 1.6, 0.5) + bell(88, 1.6, 0.4) + bell(91, 1.6, 0.35)
 save("4_shared/reset_everyone-agreed.wav", fade(reverb(pan(x, 0), 1.6, 0.3), 0, 0.3), -6)
+
+# ---------------------------------------------------------------- foot-up build (the longer the leg stays up, the more it grows)
+print("foot-up build")
+DUR = 9.0
+CL = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96]
+n = secs(DUR); t = np.arange(n) / SR; pr = t / DUR
+sw = np.zeros(n)
+for m, s0, a in ((36, 0, .5), (48, 1 / 3, .35), (43, 2 / 3, .35)):          # low C, then + C3, then + G2
+    g = np.clip((pr - s0) / .25, 0, 1) ** 1.5 * a
+    sw += g * (np.sin(2 * np.pi * hz(m) * t) + .25 * np.sin(4 * np.pi * hz(m) * t))
+sw *= (.05 + .95 * pr ** 1.6)
+top = (np.sin(2 * np.pi * hz(84) * t) + .18 * np.sin(2 * np.pi * hz(96) * t)) * (.2 + .8 * pr) * .35   # steady high C
+x = pan(sw, 0) + pan(top, 0)
+save("4_shared/foot-up_build_swell-and-high-C.wav", fade(reverb(x, 1.4, .2), .05, .3), -4)
+L = 5.0; n = secs(L); t = np.arange(n) / SR
+snap = lambda f: round(f * L) / L
+sw = sum(a * (np.sin(2 * np.pi * snap(hz(m)) * t) + .25 * np.sin(4 * np.pi * snap(hz(m)) * t)) for m, a in ((36, .5), (48, .35), (43, .35)))
+top = (np.sin(2 * np.pi * snap(hz(84)) * t) + .18 * np.sin(2 * np.pi * snap(hz(96)) * t)) * .35
+save("4_shared/foot-up_top_hold-loop.wav", reverb(pan(sw, 0) + pan(top, 0), 1.4, .2, circular=True), -4)
+for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar")):
+    off = 0 if inst == "piano" else -12
+    p_ = -0.3 if inst == "piano" else 0.3
+    x = np.zeros(secs(DUR + 1.5))
+    for i, m in enumerate([60, 62, 64, 67, 69, 72, 74, 76]):                 # glissando up into the climb
+        s_ = INST[inst](m + (12 if inst == "piano" else 0), 1.0, .32); o = secs(.03 + i * .045); x[o:o + len(s_)] += s_
+    tt, k = .45, 0
+    while tt < DUR:
+        q = tt / DUR
+        m = CL[min(len(CL) - 1, int(q * len(CL)) + k % 2)]
+        s_ = INST[inst](m + off, 1.0, .22 + .4 * q); o = secs(tt); x[o:o + len(s_)] += s_[: len(x) - o]
+        k += 1; tt += 1 / (1.5 + 6.5 * q * q)
+    save(f"{folder}/foot-up_build_glissando-and-climb.wav", fade(pan(x, p_), 0, .4), -3)
+    x = np.zeros(secs(BAR))
+    for k in range(16):                                                       # rolls on the top two notes
+        s_ = INST[inst](CL[-1 - k % 2] + off, .5, .55)
+        idx = (np.arange(len(s_)) + secs(k * S16)) % len(x); np.add.at(x, idx, s_)
+    save(f"{folder}/foot-up_top_roll-loop.wav", pan(x, p_), -4)
 print("done")

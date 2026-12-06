@@ -42,7 +42,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
   <div class="top">
     <div>
       <h1>Song mode board</h1>
-      <p class="small" style="margin:6px 0 0">Tap a player's buttons the way a wizard would during a test. Sway to grow the song, move to play notes, and watch every trigger land in the debug log.</p>
+      <p class="small" style="margin:6px 0 0">Tap a player's buttons the way a wizard would during a test. Sway to grow the song, move to play notes, hold Foot up to make the music climb, and watch every trigger land in the debug log.</p>
     </div>
     <div class="ctrls">
       <button class="pill" id="mode1">1 player</button>
@@ -186,7 +186,7 @@ function audio(){
   LAYERS.forEach(([k])=>{lg[k]=ctx.createGain(); lg[k].gain.value=0; lg[k].connect(master)});
   lg.players=ctx.createGain(); lg.players.gain.value=.9; lg.players.connect(comp);
   t0=ctx.currentTime; nextStep=ctx.currentTime+.1;
-  setInterval(schedule,25); setInterval(tick,100); requestAnimationFrame(draw);
+  setInterval(schedule,25); setInterval(tick,100); setInterval(buildTick,40); requestAnimationFrame(draw);
   // pre-build every guitar note we use, a few per frame, so the first pluck never hitches
   const warm=[...new Set([43,48,50,52,55,57,59,60,62,64,65,67,69,71,72,74,76,79,91,53].concat([36,41,43].map(m=>m+12),[36,41,43].map(m=>m+19),[36,41,43].map(m=>m+24)))]; (function w(){ for(let k=0;k<3&&warm.length;k++) gbuf(warm.shift()); if(warm.length) setTimeout(w,16); })();
   return ctx;
@@ -303,6 +303,7 @@ function tap(id){
   render();
 }
 function reset(){
+  buildStop('A'); buildStop('B');
   master.gain.setTargetAtTime(0,ctx.currentTime,.4);
   [84,88,91].forEach(m=>bell(m,ctx.currentTime+.1,.4,lg.players));
   setTimeout(()=>{ LAYERS.forEach((_,i)=>lg[LAYERS[i][0]].gain.setValueAtTime(0,ctx.currentTime)); layersOn=1; swayRun=0; started=false; songOn=false;
@@ -313,6 +314,39 @@ function swap(){ audio(); const t=q16(); [60,64,67,72,76].forEach((m,i)=>piano(m
   [P.A.inst,P.B.inst]=[P.B.inst,P.A.inst]; addLog('A, B','capacitive sensors on both shoes touched','touch_swap',`Swap: A = ${P.A.inst}, B = ${P.B.inst}`); render(); }
 function sway(id){ audio(); const pl=P[id]; pl.sway=!pl.sway; span('sway',id,pl.sway); tick(0); }
 
+// ---------------------------------------------------------------- feet-up build: the longer (and higher) a leg stays up, the more the music grows
+const BLD={A:null,B:null};
+function buildStart(id){
+  audio(); if(BLD[id]) return;
+  const out=pan(lg.players,id==='A'?-.45:.45), sw=ctx.createGain(); sw.gain.value=0; sw.connect(out);
+  const oscs=[36,48,43].map(m=>{ const g=ctx.createGain(); g.gain.value=0; g.connect(sw); const o=ctx.createOscillator(), o2=ctx.createOscillator(), g2=ctx.createGain();
+    o.frequency.value=hz(m); o2.frequency.value=hz(m)*2; g2.gain.value=.25; o.connect(g); o2.connect(g2); g2.connect(g); o.start(); o2.start(); return {o,o2,g}; });
+  const inst=P[id].inst, t=ctx.currentTime;
+  [60,62,64,67,69,72,74,76].forEach((m,i)=>play(inst,m+(inst==='piano'?12:0),t+.03+i*.045,.32,out));   // glissando up into the climb
+  const top=ctx.createGain(); top.gain.value=0; top.connect(out); const tops=[84,96].map((m,i)=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=hz(m); g.gain.value=i?.18:1; o.connect(g); g.connect(top); o.start(); return o; });
+  BLD[id]={p:0,h:.6,sw,oscs,top,tops,out,nextArp:t+.45,k:0,stage:0};
+  addLog(id,'one foot stays up, the other down','feet_up_build','Glissando, then low C swells under a steady high C');
+}
+function buildHeight(id,h){ if(BLD[id]) BLD[id].h=Math.max(0,Math.min(1,h)); }
+function buildTick(){
+  if(!ctx) return; const t=ctx.currentTime, CL=[72,74,76,79,81,84,86,88,91,93,96];
+  for(const id of ['A','B']){ const b=BLD[id]; if(!b) continue;
+    b.p=Math.min(1,b.p+.04/9*(.5+b.h)); const p=b.p;                      // ~9 s to the top at a normal height, faster when higher
+    b.sw.gain.setTargetAtTime(.05+.5*p**1.6,t,.08);
+    [0,1/3,2/3].forEach((s0,i)=>b.oscs[i].g.gain.setTargetAtTime(Math.min(1,Math.max(0,(p-s0)/.25))**1.5*(i?.35:.5),t,.1));   // C2, then + C3, then + G2
+    const st=p>=1?3:p>=2/3?2:p>=1/3?1:0;
+    if(st>b.stage){ b.stage=st; addLog(id,'foot still up'+(b.h>.75?' (high)':''),st===3?'feet_up_top':`feet_up_build ${st}/3`,['','+ C3, getting louder','+ G2, getting louder','Full chord holds at the top; arpeggio rolls'][st]); }
+    b.top.gain.setTargetAtTime(.03+.12*p,t,.15);                         // one steady high C held at the top, a little louder as it builds
+    const inst=P[id].inst, off=inst==='guitar'?-12:0;
+    while(b.nextArp<t+.1){ const m= p>=1? CL[CL.length-1-(b.k%2)] : CL[Math.min(CL.length-1,Math.floor(p*CL.length)+(b.k%2))];
+      play(inst,m+off,b.nextArp,.22+.4*p,b.out); b.k++; b.nextArp+= p>=1? S16 : 1/(1.5+6.5*p*p); }
+  }
+}
+function buildStop(id){ const b=BLD[id]; if(!b) return; BLD[id]=null; const t=ctx.currentTime;
+  b.sw.gain.cancelScheduledValues(t); b.sw.gain.setTargetAtTime(0,t,.15); b.oscs.forEach(x=>{ x.o.stop(t+1); x.o2.stop(t+1); }); b.top.gain.cancelScheduledValues(t); b.top.gain.setTargetAtTime(0,t,.15); b.tops.forEach(o=>o.stop(t+1));
+  addLog(id,'foot back down','feet_down',`Build fades (reached ${Math.round(b.p*100)}%)`); }
+function holdFoot(id,dur,h=.6){ move(id,'foot'); buildStart(id); buildHeight(id,h); setTimeout(()=>buildStop(id),dur*1000); }
+
 // ---------------------------------------------------------------- UI
 function flash(id,kind){ const b=document.querySelector(`[data-p="${id}"][data-k="${kind}"]`); if(!b) return; b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),160); }
 function buildPlayers(){
@@ -320,10 +354,12 @@ function buildPlayers(){
     <h2>Player ${id} <span class="inst" id="inst${id}"></span></h2>
     <div class="pads">
       <button class="p" data-p="${id}" data-k="sway" style="--ring:#6aa15c"><span class="c">~</span>Sway<small>${KEYS[id][0].toUpperCase()} · toggle</small></button>
-      ${MOVES.map(([k,l,sym],i)=>`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':''}</small></button>`).join('')}
+      ${MOVES.map(([k,l,sym],i)=>`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':k==='foot'?' · hold':''}</small></button>`).join('')}
       <div class="small" style="grid-column:span 1;align-self:center" id="note${id}"></div>
     </div></div>`).join('');
-  document.querySelectorAll('.p').forEach(b=>b.addEventListener('click',()=>{ const {p,k}=b.dataset; k==='sway'?sway(p):move(p,k); }));
+  document.querySelectorAll('.p').forEach(b=>{ const {p,k}=b.dataset;
+    if(k==='foot'){ b.addEventListener('pointerdown',()=>{ move(p,'foot'); buildStart(p); buildHeight(p,.6); }); ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>buildStop(p))); return; }
+    b.addEventListener('click',()=>{ k==='sway'?sway(p):move(p,k); }); });
   render();
 }
 function render(){
@@ -362,10 +398,10 @@ function draw(){
 const SCRIPT=[[0,'A','sway'],[12,'A','sway'],[14,'A','sway'],[14,'B','sway'],[24,'A','sway'],[24,'A','foot'],[27,'A','step'],[28,'A','step'],[29,'A','step'],[30,'A','sway'],
   [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
   ...[0,1,2,3,4].flatMap(i=>[[50+i*.38,'A','tap'],[50.12+i*.38,'B','tap']]),[54.5,'A','sway'],[62,'A','sway']];
-function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
+function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
 $('demo').onclick=()=>{ audio(); stopAll(); setMode(2); ctx.resume();
   const base=performance.now(); addLog('—','—','example_session_start','following the doc timeline');
-  SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):move(id,k); },t*1000))); };
+  SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):k==='foot'?holdFoot(id,id==='A'?2.6:1.5):move(id,k); },t*1000))); };
 $('stopall').onclick=stopAll;
 $('snap').onclick=()=>{ snap=!snap; $('snap').textContent=`Snap to beat: ${snap?'on':'off'}`; $('snap').classList.toggle('on',snap); };
 function setMode(n){ players=n; $('mode1').classList.toggle('on',n===1); $('mode2').classList.toggle('on',n===2); if(n===1&&P.B.sway) sway('B'); buildPlayers(); if(typeof buildActs==='function') buildActs(); }
@@ -376,7 +412,8 @@ $('copy').onclick=async()=>{ const csv='time_s,player,sensor,event,sound\n'+[...
   try{ await navigator.clipboard.writeText(csv); $('copy').textContent='Copied'; }catch(e){ $('copy').textContent='Copy blocked'; } setTimeout(()=>$('copy').textContent='Copy log (CSV)',1500); };
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.repeat) return; const k=e.key.toLowerCase();
   if(k===' '){ e.preventDefault(); return swap(); }
-  for(const id of ['A','B']){ const i=KEYS[id].indexOf(k); if(i<0||(id==='B'&&players===1)) continue; i===0?sway(id):move(id,MOVES[i-1][0]); } });
+  for(const id of ['A','B']){ const i=KEYS[id].indexOf(k); if(i<0||(id==='B'&&players===1)) continue; if(i===2){ move(id,'foot'); buildStart(id); buildHeight(id,.6); continue; } i===0?sway(id):move(id,MOVES[i-1][0]); } });
+addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); for(const id of ['A','B']) if(KEYS[id][2]===k) buildStop(id); });
 buildPlayers();
 
 // ---------------------------------------------------------------- stick figures
@@ -409,8 +446,10 @@ function figFrame(){
     // events from the figure's body: crossing points act like the shoe sensors
     if(!f.jumping&&!f.tapping&&!pl.pose) [0,1].forEach(i=>{
       const l=f.lift[i]; if(l>.08) f.peak[i]=Math.max(f.peak[i],l);
-      if(l>=.35&&!f.up[i]){ f.up[i]=true; if(f.lift[1-i]<.2) move(id,'foot'); }
+      if(l>=.35&&!f.up[i]){ f.up[i]=true; if(f.lift[1-i]<.2){ move(id,'foot'); buildStart(id); f.building=i; } }
+      if(f.building===i){ if(l<.3){ buildStop(id); f.building=null; } else buildHeight(id,(l-.35)/.6); }
       if(l<.06&&f.peak[i]>0){ if(f.peak[i]<.35&&f.peak[i]>.1) move(id,'step'); f.peak[i]=0; f.up[i]=false; } });
+    if((pl.pose||f.jumping)&&f.building!=null){ buildStop(id); f.building=null; }
     if(pl.pose){ f.peak=[0,0]; f.up=[false,false]; }
     const t=nowp/1000, sway=pl.sway? Math.sin(t*Math.PI*2*.7)*9 : 0;
     const X=cx0(id)+f.touchX*(id==='A'?1:-1), hipY=GROUND-104-f.jy, hip=[X,hipY], sh=[X,hipY-72];
@@ -434,13 +473,14 @@ function figFrame(){
   });
   requestAnimationFrame(figFrame);
 }
-function raise(id,i){ audio(); const f=F[id]; f.target[i]=.8; setTimeout(()=>f.target[i]=0,900); }
+function raise(id,i){ audio(); const f=F[id]; f.target[i]=.75; setTimeout(()=>f.target[i]=0,3000); }
+function higher(id,i=1){ audio(); const f=F[id]; let k=0; const iv=setInterval(()=>{ k++; f.target[i]=Math.min(1,.45+k*.01); if(k>=60){ clearInterval(iv); setTimeout(()=>f.target[i]=0,2500); } },100); }
 function walk(id,n=3){ audio(); for(let k=0;k<n;k++) setTimeout(()=>{ const i=k%2, f=F[id]; f.target[i]=.25; setTimeout(()=>f.target[i]=0,220); },k*520); }
 function jump(id){ audio(); const f=F[id]; if(f.jumping) return; f.jumping=true; f.jv=330; f.target=[.25,.25]; move(id,'jump'); }
 function spin(id){ audio(); F[id].spinning=.8; move(id,'spin'); }
 function tapFoot(id){ audio(); const f=F[id]; f.tapping=1; for(let k=0;k<5;k++){ setTimeout(()=>{ f.target[1]=.12; setTimeout(()=>{ f.target[1]=0; move(id,'tap'); },120); },k*330); } setTimeout(()=>f.tapping=0,5*330+300); }
 function touchFeet(){ audio(); ['A','B'].forEach(k=>F[k].touchX=0); let t=0; const iv=setInterval(()=>{ t+=.05; const v=Math.sin(Math.min(1,t/1.2)*Math.PI)*40; F.A.touchX=F.B.touchX=v; if(t>=.55&&!touchFeet.done){ touchFeet.done=true; swap(); } if(t>=1.2){ clearInterval(iv); F.A.touchX=F.B.touchX=0; touchFeet.done=false; } },50); }
-const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin',id=>spin(id)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)]];
+const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Leg higher and higher',id=>higher(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin',id=>spin(id)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)]];
 function buildActs(){
   $('acts').innerHTML=['A','B'].map(id=>`<div class="act" style="${players===1&&id==='B'?'display:none':''}"><h3>Player ${id}</h3><div class="row">${ACTS.map(([l],i)=>`<button class="pill" data-fp="${id}" data-fa="${i}">${l}</button>`).join('')}${id==='A'&&players===2?'<button class="pill" data-touch="1" style="border-color:#3aa65a">Touch shoes</button>':''}</div><div class="sens" id="sens${id}"></div></div>`).join('');
   document.querySelectorAll('[data-fp]').forEach(b=>b.addEventListener('click',()=>{ audio(); ACTS[+b.dataset.fa][1](b.dataset.fp); }));
@@ -453,7 +493,8 @@ $('cmdform').addEventListener('submit',e=>{ e.preventDefault(); audio();
   if(/stop sway|stop/.test(raw)){ if(P[id].sway) sway(id); say('stop swaying'); }
   else if(/sway|rock|dance side/.test(raw)){ if(!P[id].sway) sway(id); say('sway'); }
   if(/pose|dancer|ballet/.test(raw)){ pose(id); say("dancer's pose"); }
-  if(/(raise|lift|kick).*(left)|left.*(leg|foot)/.test(raw)){ raise(id,0); say('raise left leg'); }
+  if(/higher|up and up|keep (raising|lifting|going)/.test(raw)){ higher(id,/left/.test(raw)?0:1); say('leg higher and higher'); }
+  else if(/(raise|lift|kick).*(left)|left.*(leg|foot)/.test(raw)){ raise(id,0); say('raise left leg'); }
   else if(/(raise|lift|kick).*(right)|right.*(leg|foot)/.test(raw)){ raise(id,1); say('raise right leg'); }
   else if(/raise|lift|leg up|foot up|feet up/.test(raw)){ raise(id,1); say('raise a leg'); }
   if(/step|walk|march/.test(raw)){ walk(id); say('walk 3 steps'); }

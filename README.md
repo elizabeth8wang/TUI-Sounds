@@ -7,7 +7,8 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 `index.html` is the interactive prototype. Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap) plus "touch shoes" to swap instruments.
-- **Stick figures tab:** drag a figure's foot up, use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
+- **Hold Foot up** (or key E / D) and the music climbs for as long as you hold it.
+- **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
 - **Snap to beat** (off by default) makes player sounds wait for the next 16th note.
@@ -18,6 +19,7 @@ Keyboard: Player A `Q W E R T Y U`, Player B `A S D F G H J`, space = touch shoe
 
 - **Sway:** a soft melody starts and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: hi-hat, bass, snare, chords. Stopping fades the music to silence; swaying again brings it back with the layers kept.
 - **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
+- **Leg up and holding:** after the chord, a glissando runs up and an arpeggio keeps climbing on the player's instrument, while a low C swells louder and fuller (C2, then + C3, then + G2) under one steady high C. It takes about 9 seconds to reach the top (faster when the leg is higher), then the full chord holds and the arpeggio rolls on the top notes. Putting the foot down fades it out.
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
 - **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
 - **Reset:** every player taps 5 times.
@@ -31,7 +33,7 @@ Everything is in the key of C at 96 BPM, chords F, C, G, so any sound fits with 
 | `sounds/1_song-layers` | The background song as five 10-second loops that line up and stack: `1_soft-melody`, `2_hi-hat`, `3_bass`, `4_snare`, `5_chords`. Start them together and turn each one up as it joins. |
 | `sounds/2_player-piano` | Every player move on piano (see below). |
 | `sounds/3_player-guitar` | The same moves on guitar. |
-| `sounds/4_shared` | `first-new-move_crash` (play on top of a move the first time), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
+| `sounds/4_shared` | `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell-and-high-C` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays with the roll), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
 | `sounds/demos` | `song_mode_demo.wav`, the 55-second walkthrough. |
 
 Player files (same names in the piano and guitar folders):
@@ -40,6 +42,7 @@ Player files (same names in the piano and guitar folders):
 |---|---|---|
 | Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
 | Foot up | `foot-up_chord-1-F`, `-2-C`, `-3-G` | Next chord each time |
+| Leg stays up | `foot-up_build_glissando-and-climb` (9 s), then `foot-up_top_roll-loop` | Start the build right after the chord; loop the roll once it reaches the top; fade out when the foot comes down |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
 | Pose | `pose_ring-loop` | Loop while the pose is held |
