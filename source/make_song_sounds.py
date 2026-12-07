@@ -260,12 +260,10 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             o = secs(k * 0.09)
             x[o:o + len(s_)] += s_
         save(f"{folder}/spin_{'right' if deg > 0 else 'left'}-{abs(deg)}deg_{steps}-notes-{'up' if deg > 0 else 'down'}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
-    def glide(steps):                                                        # slide: one held note bends `steps` scale notes, then settles in tune
+    def glide(pos, dur, base=7, release=None):                              # swing: one held note whose pitch follows pos(t) in scale steps (same engine as the board)
         smidi = lambda i: 60 + 12 * (i // 7) + [0, 2, 4, 5, 7, 9, 11][i % 7]
-        base, dur = 7, 1.6
         t = np.arange(secs(dur)) / SR
-        k = np.clip(t / 0.7, 0, 1); e = np.where(k < .5, 2 * k * k, 1 - (-2 * k + 2) ** 2 / 2)
-        x_ = base + steps * e
+        x_ = base + pos(t)
         lo = np.floor(x_).astype(int)
         m = np.array([smidi(i) for i in lo]) + (np.array([smidi(i + 1) for i in lo]) - np.array([smidi(i) for i in lo])) * (x_ - lo) + off
         f = 440 * 2 ** ((m - 69) / 12)
@@ -276,10 +274,18 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
         else:
             saw = 2 * ((ph / (2 * np.pi)) % 1) - 1
             y = filt(.22 * saw + .08 * np.sign(np.sin(ph * 1.003)), "low", 2200)
-        a = np.minimum(1, t / 0.03) * np.where(t < 1.0, 1, np.exp(-(t - 1.0) / 0.18))
+        rel = dur - 0.6 if release is None else release
+        a = np.minimum(1, t / 0.03) * np.where(t < rel, 1, np.exp(-(t - rel) / 0.18))
         return y * a
-    save(f"{folder}/slide_forward_glide-up-3-notes.wav", fade(pan(glide(3), p), 0, 0.1), -4 + lift)
-    save(f"{folder}/slide_back_glide-down-3-notes.wav", fade(pan(glide(-3), p), 0, 0.1), -4 + lift)
+    amp = lambda sp: (.25 + .35 * sp) * 5                                   # bend width in scale steps (board: faster swing = wider)
+    hs = lambda sp: 1 / (.6 + 2.4 * sp)                                      # seconds per half-swing
+    a_, h_ = amp(.5), hs(.5)                                                 # one medium swing forward, then back
+    save(f"{folder}/swing_forward_glide-up.wav", fade(pan(glide(lambda t: -a_ * np.cos(np.pi * np.minimum(t, h_) / h_), h_ + .7), p), 0, .1), -4 + lift)
+    save(f"{folder}/swing_back_glide-down.wav", fade(pan(glide(lambda t: a_ * np.cos(np.pi * np.minimum(t, h_) / h_), h_ + .7), p), 0, .1), -4 + lift)
+    a_, h_ = amp(.9), hs(.9)                                                 # fast swinging back and forth for 4 s
+    save(f"{folder}/swing_fast-example.wav", fade(pan(glide(lambda t: a_ * np.sin(np.pi * t / h_) * np.clip((3.6 - t) / .15, 0, 1), 4.2, release=3.6), p), 0, .3), -4 + lift)
+    a_, h_ = amp(.2), hs(.2)                                                 # slow swinging for 4 s
+    save(f"{folder}/swing_slow-example.wav", fade(pan(glide(lambda t: a_ * np.sin(np.pi * t / h_) * np.clip((3.6 - t) / .15, 0, 1), 4.2, release=3.6), p), 0, .3), -4 + lift)
     CLd = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84]
     rate = lambda h: .6 + 12 * h * h                                          # notes per second from foot height (same as the board)
     for name, h0 in (("from-high", 0.9), ("from-middle", 0.5)):              # foot down: notes step down and space out, end on low C
@@ -291,56 +297,15 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             k += 1; tt += 1 / rate(h)
         s_ = INST[inst](CLd[0] + off, 1.5, .45); o = secs(dur); x[o:o + len(s_)] += s_[: len(x) - o]
         save(f"{folder}/foot-down_descent-{name}.wav", fade(pan(x, p), 0, .3), -4)
-    def sweep_notes(direction, h=0.5):                                       # leg swing: forward = run up, back = run down
-        c = round(h * (len(CLd) - 1)); ns = CLd[max(0, c - 2): min(len(CLd), c + 4)]
-        return ns if direction > 0 else ns[::-1]
-    for name, d in (("up", 1), ("down", -1)):
-        ns = sweep_notes(d); x = np.zeros(secs(1.6))
-        gap = 0.03 if inst == "guitar" else 0.06
-        for i, m in enumerate(ns):
-            s_ = INST[inst](m + off, 1.2, .55 * (1.1 if i == len(ns) - 1 else .8)); o = secs(i * gap); x[o:o + len(s_)] += s_[: len(x) - o]
-        save(f"{folder}/swing_sweep-{name}.wav", fade(pan(x, p), 0, .2), -4)
-    half = 1 / 3.0; x = np.zeros(secs(4.0)); d, tt = 1, 0.0                  # fast swinging, back and forth for 4 s
-    while tt < 3.6:
-        ns = sweep_notes(d); gap = 0.03 if inst == "guitar" else half * .7 / len(ns)
-        for i, m in enumerate(ns):
-            s_ = INST[inst](m + off, .8, .5); o = secs(tt + i * gap); x[o:o + len(s_)] += s_[: len(x) - o]
-        d *= -1; tt += half
-    save(f"{folder}/swing_fast-example.wav", fade(pan(x, p), 0, .3), -4)
-    ring_m = 67 if inst == "guitar" else 79
-    x = np.zeros(secs(2.5 + 1.5))
-    for k in range(int(2.5 / E8)):
-        s_ = INST[inst](ring_m, 0.8, 0.35)
-        o = secs(k * E8)
-        x[o:o + len(s_)] += s_
-    save(f"{folder}/pose_ring-loop.wav", pan(x[: secs(2.5)], p), -9 + lift)
-    x = np.zeros(secs(3.5))
-    for k in range(int(2 / S16)):
-        q = k * S16 / 2
-        s_ = INST[inst](ring_m, 0.6, 0.35 + 0.65 * q)
-        o = secs(k * S16)
-        x[o:o + len(s_)] += s_
-        if q > 0.4:
-            s2 = INST[inst](ring_m + 12, 0.5, 0.3 * q)
-            x[o:o + len(s2)] += s2
-    save(f"{folder}/pose_plus-spin_crescendo.wav", fade(pan(x, p), 0, 0.3), -3 + lift)
+
 
 # ---------------------------------------------------------------- 4. shared
 print("4_shared")
-x = np.zeros(secs(1.8))
-for k in range(3):
-    o = secs(k * 2 * E8)
-    s_ = bass(36, 0.5, 1.4) + thump(0.6, 0.5)
-    x[o:o + len(s_)] += s_
-save("4_shared/pose_plus-jump_doom-doom.wav", fade(pan(x, 0), 0, 0.2), -8)
-save("4_shared/first-new-move_crash.wav", fade(pan(crash(1.0), 0), 0, 0.3), -8)
 x = np.zeros(secs(2.4))
 for i, m in enumerate([60, 64, 67, 72, 76]):
     s_ = piano(m, 0.9, 0.5); o = secs(i * 0.06); x[o:o + len(s_)] += s_
 g = chord("guitar", [52, 55, 60, 64], 0.6, 0.04, 1.8); o = secs(0.3); x[o:o + len(g)] += g[: len(x) - o]
 save("4_shared/touch-shoes_swap.wav", fade(reverb(pan(x, 0), 1.2, 0.2), 0, 0.3), -4)
-x = bell(84, 1.6, 0.5) + bell(88, 1.6, 0.4) + bell(91, 1.6, 0.35)
-save("4_shared/reset_everyone-agreed.wav", fade(reverb(pan(x, 0), 1.6, 0.3), 0, 0.3), -6)
 
 # ---------------------------------------------------------------- foot-up build (the longer the leg stays up, the more it grows)
 print("foot-up build")

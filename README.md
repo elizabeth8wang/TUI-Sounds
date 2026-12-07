@@ -6,9 +6,9 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
-- **Sound board tab:** buttons for each player's moves (sway, step, foot height, jump, spin, pose, tap, kick, swing with a speed slider, a spin turn slider from left to right, and a slide slider with slide back/forward buttons) plus "touch shoes" to swap instruments.
+- **Sound board tab:** buttons for each player's moves (sway, step, foot height, jump, spin, tap, kick, swing with a speed slider, and a spin turn slider from left to right) plus "touch shoes" to swap instruments.
 - **Foot height slider** for each player: past 10% single notes start. Both pitch and speed follow the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s), so raising the foot climbs and speeds up and lowering it steps down and slows; all the way up holds one top note. Below 5% (or if the foot drops suddenly) the notes glide down, space out and stop on a low C. Holding E / D does the same at 60%.
-- **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
+- **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "swing your leg fast". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
 - **Snap to beat** (off by default) makes player sounds wait for the next 16th note.
@@ -18,12 +18,9 @@ Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch 
 ## How the song works
 
 - **Sway:** the melody hook starts softly and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: offbeat hi-hats, kick + bass (four on the floor), clap, chord stabs. Stopping fades the music to silence; swaying again brings it back with the layers kept.
-- **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
 - **Leg up and down:** single notes on the player's instrument (no chord). The higher the foot, the higher and faster the notes; lowering it steps them back down and spaces them out until they stop on a low C. All the way up holds one top note. The longer the foot stays up, the more a low C swells underneath (C2, then + C3, then + G2).
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
-- **Swing (leg up):** swinging the raised leg back and forth sweeps its notes, up on the forward swing and down on the back swing, faster and louder the faster it swings.
-- **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
-- **Reset:** every player taps 5 times.
+- **Swing (leg up):** one held note glides up on each forward swing and down on each back swing. Foot height picks the centre note; a faster swing bends wider (about 1 to 3 notes each way).
 
 The song is a 120 BPM dance groove in the key of C (chords F, C, G), so any sound fits with any other.
 
@@ -34,8 +31,8 @@ The song is a 120 BPM dance groove in the key of C (chords F, C, G), so any soun
 | `sounds/1_song-layers` | The background song as five 8-second loops (4 bars at 120 BPM) that line up and stack: `1_melody-hook`, `2_hi-hats`, `3_kick-and-bass`, `4_clap`, `5_chord-stabs`. Start them together and turn each one up as it joins. |
 | `sounds/2_player-piano` | Every player move on piano (see below). |
 | `sounds/3_player-guitar` | The same moves on guitar. |
-| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_everyone-agreed`. |
-| `sounds/demos` | `song_mode_demo.wav` (the 55-second walkthrough) and `leg-up_climb.wav` (just the leg-up climb to the held top note). |
+| `sounds/4_shared` | `kick.wav` (both players' kick), `foot-up_build_swell` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`. |
+| `sounds/demos` | `song_mode_demo.wav` (the 55-second walkthrough; made before swing became a glide and before pose, reset and the first-move crash were removed) and `leg-up_climb.wav` (just the leg-up climb to the held top note). |
 
 Player files (same names in the piano and guitar folders):
 
@@ -45,15 +42,11 @@ Player files (same names in the piano and guitar folders):
 | Tap | `tap_note-1-C` to `tap_note-5-A` | A small step: the next note in the same order as steps, about 4 dB softer |
 | Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
 | Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
-| Swing (leg up) | `swing_sweep-up` (forward), `swing_sweep-down` (back), `swing_fast-example` | Each swing is a quick run of notes around the foot's height: forward runs up, back runs down; faster swings = faster, louder runs. On guitar it's a strum |
+| Swing (leg up) | `swing_forward_glide-up`, `swing_back_glide-down`, `swing_slow-example`, `swing_fast-example` | One held note bends up on the forward swing and down on the back swing; faster = wider bend |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin right | `spin_right-80deg_4-notes-up`, `spin_right-180deg_9-notes-up` | One C-major scale note up per 20° turned; carries on from where the last spin ended |
 | Spin left | `spin_left-80deg_4-notes-down`, `spin_left-180deg_9-notes-down` | One scale note down per 20° turned |
-| Slide forward | `slide_forward_glide-up-3-notes` | One held note bends up the scale, then settles in tune |
-| Slide back | `slide_back_glide-down-3-notes` | One held note bends down, then settles |
 | Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |
-| Pose | `pose_ring-loop` | Loop while the pose is held |
-| Spin during pose | `pose_plus-spin_crescendo` | Once, over the ring |
 
 ## Source
 
