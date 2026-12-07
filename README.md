@@ -19,7 +19,7 @@ Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch 
 
 - **Sway:** the melody hook starts softly and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: offbeat hi-hats, kick + bass (four on the floor), clap, chord stabs. Stopping fades the music to silence; swaying again brings it back with the layers kept.
 - **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
-- **Leg up and holding:** single notes start climbing right away (no chord) on the player's instrument, while a low C swells louder and fuller underneath (C2, then + C3, then + G2). It takes about 9 seconds to reach the top (faster when the leg is higher), then one top note is held over the full chord. Putting the foot down fades it out.
+- **Leg up and down:** single notes on the player's instrument (no chord). The higher the foot, the higher and faster the notes; lowering it steps them back down and spaces them out until they stop on a low C. All the way up holds one top note. The longer the foot stays up, the more a low C swells underneath (C2, then + C3, then + G2).
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
 - **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
 - **Reset:** every player taps 5 times.
