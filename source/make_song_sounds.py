@@ -1,8 +1,8 @@
 """Song mode sound set: every sound the song mode board uses, as individual files.
 
-Key of C, 96 BPM, 4-bar loop F | C | G | C (10 s). Same instruments as song_mode_demo.wav.
+Key of C, 120 BPM dance groove, 4-bar loop F | C | G | C (8 s). Same instruments as song_mode_demo.wav.
 Writes to ../sounds/:
-  1_song-layers/     five 10 s loops that stack in time (melody, hi-hat, bass, snare, chords)
+  1_song-layers/     five 8 s loops that stack in time (melody hook, hi-hats, kick + bass, clap, chord stabs)
   2_player-piano/    every player move on piano
   3_player-guitar/   every player move on guitar
   4_shared/          sounds that aren't tied to one instrument (first-move crash, swap, reset)
@@ -20,7 +20,7 @@ rng = np.random.default_rng(11)
 secs = lambda s: int(round(s * SR))
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 
-BPM = 96
+BPM = 120
 BEAT = 60 / BPM
 E8, S16, BAR = BEAT / 2, BEAT / 4, 4 * BEAT
 LOOP = 4 * BAR
@@ -186,25 +186,55 @@ def thump(amp=1.0, dur=0.8):
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.3) * amp
 
 
-# ---------------------------------------------------------------- 1. song layers (10 s loops, stack in time)
+# ---------------------------------------------------------------- 1. song layers (8 s loops at 120 BPM, stack in time)
+def pluck(m, dur=0.35, amp=1.0, cut=2600):
+    """Short bright synth pluck for the hook and the chord stabs."""
+    f = hz(m); n = secs(dur); t = np.arange(n) / SR
+    x = sum(2 * ((f * d * t) % 1) - 1 for d in (0.996, 1.0, 1.004)) / 3
+    x = filt(x, "lowpass", cut, 2)
+    return x * np.minimum(t / 0.003, 1) * np.exp(-t / (dur / 3)) * amp
+
+
+def clap(amp=1.0):
+    n = secs(0.3); t = np.arange(n) / SR
+    env = sum(np.exp(-np.maximum(t - d, 0) / 0.007) * (t >= d) for d in (0, .011, .022)) + .6 * np.exp(-t / .09)
+    x = filt(rng.standard_normal(n), "bandpass", [900, 6000], 2) * env
+    return x / np.max(np.abs(x)) * amp + .4 * snare(amp)
+
+
+def open_hat(amp=1.0):
+    n = secs(0.2); t = np.arange(n) / SR
+    return filt(rng.standard_normal(n), "highpass", 6500) * np.exp(-t / 0.06) * amp * 0.5
+
+
+HOOK = {0: [(0, 72), (3, 69), (6, 72), (10, 77), (12, 76)],      # F bar   (16th-note slot, midi)
+        1: [(0, 72), (3, 67), (6, 72), (10, 76), (12, 74)],      # C bar
+        2: [(0, 74), (3, 71), (6, 74), (10, 79), (12, 77)],      # G bar
+        3: [(0, 76), (3, 72), (6, 67), (10, 72), (12, 74)]}      # C bar
 print("1_song-layers")
 n = secs(LOOP)
-lay = {k: stereo(n) for k in ["1_soft-melody", "2_hi-hat", "3_bass", "4_snare", "5_chords"]}
+lay = {k: stereo(n) for k in ["1_melody-hook", "2_hi-hats", "3_kick-and-bass", "4_clap", "5_chord-stabs"]}
 for b, c in enumerate(PROG):
     bt = b * BAR
-    for e in range(8):
-        place(lay["2_hi-hat"], pan(hat(0.9 if e % 2 == 0 else 0.55), 0.3), bt + e * E8, wrap=True)
-    for beat in (0, 2):
-        place(lay["3_bass"], bass(ROOT[c], 0.6) + np.pad(kick(0.7), (0, secs(0.2))), bt + beat * BEAT, wrap=True)
-    place(lay["3_bass"], bass(ROOT[c] + 12, 0.3, 0.6), bt + 3.5 * BEAT, wrap=True)
+    for k in range(16):
+        tt = bt + k * S16
+        if k % 4 == 0:                                                     # four on the floor
+            place(lay["3_kick-and-bass"], np.pad(kick(1.0), (0, 0)), tt, wrap=True)
+        if k % 4 == 2:                                                     # offbeat: open hat + pumping bass
+            place(lay["2_hi-hats"], pan(open_hat(1.0), 0.25), tt, wrap=True)
+            place(lay["3_kick-and-bass"], bass(ROOT[c] + (12 if k == 6 or k == 14 else 0), 0.22, 0.9), tt, wrap=True)
+        elif k % 2 == 1:
+            place(lay["2_hi-hats"], pan(hat(0.45), -0.25), tt, wrap=True)
     for beat in (1, 3):
-        place(lay["4_snare"], pan(snare(0.8), -0.1), bt + beat * BEAT, wrap=True)
-    place(lay["5_chords"], pad(CH[c], BAR), bt, wrap=True)
-for nm, slot in MEL:
-    place(lay["1_soft-melody"], pan(bell(NOTE[nm] - 12, 1.2, 0.8), 0.15), slot * E8, wrap=True)
-LVL = {"1_soft-melody": -6, "2_hi-hat": -8, "3_bass": -6, "4_snare": -10, "5_chords": -10}
+        place(lay["4_clap"], pan(clap(0.9), -0.05), bt + beat * BEAT, wrap=True)
+    for k in (0, 3, 6, 10):                                                # syncopated house stabs
+        st = sum(pluck(m + 12, 0.28, 0.5, 3000) for m in CH[c] + [CH[c][0] + 12])
+        place(lay["5_chord-stabs"], pan(st, 0), bt + k * S16, wrap=True)
+    for k, m in HOOK[b]:
+        place(lay["1_melody-hook"], pan(pluck(m, 0.4, 0.9, 3500) + 0.35 * bell(m + 12, 0.4, 0.5), 0.15), bt + k * S16, wrap=True)
+LVL = {"1_melody-hook": -8, "2_hi-hats": -10, "3_kick-and-bass": -6, "4_clap": -8, "5_chord-stabs": -11}
 for k, x in lay.items():
-    save(f"1_song-layers/{k}_loop.wav", reverb(x, 1.2, 0.15, circular=True), LVL[k])
+    save(f"1_song-layers/{k}_loop.wav", reverb(x, 1.0, 0.12, circular=True), LVL[k])
 
 # ---------------------------------------------------------------- 2-3. player sounds, one folder per instrument
 for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar")):

@@ -1,7 +1,7 @@
 """Song mode demo: renders the 55 s example session from the timeline (Song mode tab) to audio.
 
-Song: key of C, 96 BPM, 4-bar loop F | C | G | C (10 s), parts from Cass's board:
-  soft melody (stand-together beat), hi-hat, bass F/C/G (+ soft kick), snare, chords F/C/G.
+Song: key of C, 120 BPM dance groove, built from the loops in sounds/1_song-layers
+  (melody hook, hi-hats, kick + bass, clap, chord stabs).
 Player A = piano, Player B = guitar (swap at 36 s).
 """
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "archive", "source"))   # shared syn
 from jungle_lib import SR, secs, place, fade, reverb, highpass, lowpass, bandpass, save, pan_mono, stereo  # noqa: E402
 
 rng = np.random.default_rng(7)
-BPM = 96
+BPM = 120
 BEAT = 60 / BPM
 E8 = BEAT / 2
 S16 = BEAT / 4
@@ -115,30 +115,15 @@ def thump(amp=1.0):
 # ---------------------------------------------------------------- render
 T = 60.0
 n = secs(T)
-layers = {k: np.zeros((n, 2)) for k in ["melody", "hat", "bass", "snare", "chords"]}
+from scipy.io import wavfile as _wf
+LAYER_DIR = os.path.join(HERE, "..", "sounds", "1_song-layers")
+_files = {"melody": "1_melody-hook", "hat": "2_hi-hats", "bass": "3_kick-and-bass", "snare": "4_clap", "chords": "5_chord-stabs"}
+layers = {}
+for k, f in _files.items():                       # the dance loops from make_song_sounds.py, tiled across the session
+    _x = _wf.read(os.path.join(LAYER_DIR, f + "_loop.wav"))[1].astype(float) / 32768
+    layers[k] = np.tile(_x, (int(np.ceil(n / len(_x))), 1))[:n]
+MEL = [("C", 0), ("E", 2), ("G", 4), ("E", 6), ("G", 8), ("E", 10), ("D", 12), ("C", 14)]
 players = np.zeros((n, 2))
-
-MEL = [("C", 0), ("E", 2), ("G", 4), ("E", 6), ("G", 8), ("E", 10), ("D", 12), ("C", 14),
-       ("D", 16), ("B", 18), ("D", 20), ("G", 22), ("C", 24), ("E", 26), ("C", 28)]   # 8th-note slots in a 4-bar loop
-t0 = 0.0
-while t0 < T:
-    for b, chname in enumerate(PROG):
-        bt = t0 + b * BAR
-        if bt >= T:
-            break
-        for e in range(8):
-            place(layers["hat"], pan_mono(hat(0.9 if e % 2 == 0 else 0.55), 0.3), bt + e * E8)
-        for beat in (0, 2):
-            place(layers["bass"], pan_mono(bass(ROOT[chname], 0.6), 0), bt + beat * BEAT)
-            place(layers["bass"], pan_mono(kick(0.7), 0), bt + beat * BEAT)
-        place(layers["bass"], pan_mono(bass(ROOT[chname] + 12, 0.3, 0.6), 0), bt + 3.5 * BEAT)
-        for beat in (1, 3):
-            place(layers["snare"], pan_mono(snare(0.8), -0.1), bt + beat * BEAT)
-        place(layers["chords"], pan_mono(pad(CH[chname], BAR, 1.0), 0), bt)
-    for nm, slot in MEL:
-        if t0 + slot * E8 < T:
-            place(layers["melody"], pan_mono(bell(NOTE[nm] - 12, 1.2, 0.8), 0.15), t0 + slot * E8)
-    t0 += 4 * BAR
 
 # --- layer gains over time (100 Hz control)
 CR = 100
@@ -156,7 +141,7 @@ g = {"melody": g_mel, "hat": ramp(8), "bass": ramp(22), "snare": ramp(30), "chor
 mix = np.zeros((n, 2))
 for k, arr in g.items():
     curve = np.interp(np.arange(n) / SR, tc, arr * master)
-    mix += layers[k] * curve[:, None] * {"melody": 1.0, "hat": 0.5, "bass": 0.8, "snare": 0.6, "chords": 0.55}[k]
+    mix += layers[k] * curve[:, None] * {"melody": 2.4, "hat": 1.6, "bass": 1.3, "snare": 1.3, "chords": 1.3}[k]
 
 # new song after reset: soft melody again, quiet and growing
 for nm, slot in MEL[:8]:

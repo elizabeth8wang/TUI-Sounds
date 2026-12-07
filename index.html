@@ -151,21 +151,21 @@ td.t{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
       <div class="ctrls"><button class="pill" id="copy">Copy log (CSV)</button><button class="pill" id="clear">Clear log</button></div></div>
     <div class="fig"><canvas id="tl"></canvas></div>
     <div class="log"><table class="stack"><thead><tr><th>Time</th><th>Player</th><th>Sensor reading</th><th>Event logged</th><th>Sound out</th></tr></thead><tbody id="rows"></tbody></table></div>
-    <p class="small" style="margin:10px 0 0">Player sounds play the instant a move happens; turn on Snap to beat to make them wait for the next 16th note instead. Sounds are synthesized in the browser as stand-ins for Cass's song parts (key of C, 96 BPM, F, C, G). Keys: Player A Q W E R T Y U, Player B A S D F G H J, space = touch.</p>
+    <p class="small" style="margin:10px 0 0">Player sounds play the instant a move happens; turn on Snap to beat to make them wait for the next 16th note instead. Sounds are synthesized in the browser (key of C, 120 BPM dance groove, chords F, C, G). Keys: Player A Q W E R T Y U, Player B A S D F G H J, space = touch.</p>
   </div>
 </section>
 
 <script>
 {
 // ---------------------------------------------------------------- data
-const BPM=96, S16=60/BPM/4, LOOP=64;
+const BPM=120, S16=60/BPM/4, LOOP=64;
 const PROG=['F','C','G','C'];
 const CH={F:[53,57,60,65],C:[48,52,55,60],G:[43,50,55,59]};
 const ROOT={F:41,C:36,G:43};
 const NOTE={B:71,C:72,D:74,E:76,G:79}, STEPS=['C','D','E','G','B'];
-const MEL={0:'C',4:'E',8:'G',12:'E',16:'G',20:'E',24:'D',28:'C',32:'D',36:'B',40:'D',44:'G',48:'C',52:'E',56:'C'};
-const LAYERS=[['melody','Soft melody','stand-together beat'],['hat','Hi-hat','H'],['bass','Bass','F, C, G'],['snare','Snare','S'],['chords','Chords','F, C, G']];
-const LVL={melody:.55,hat:.22,bass:.6,snare:.38,chords:.32};
+const HOOK=[[[0,72],[3,69],[6,72],[10,77],[12,76]],[[0,72],[3,67],[6,72],[10,76],[12,74]],[[0,74],[3,71],[6,74],[10,79],[12,77]],[[0,76],[3,72],[6,67],[10,72],[12,74]]];   // dance hook, 16th slots per bar
+const LAYERS=[['melody','Melody hook','soft start'],['hat','Hi-hats','offbeat'],['bass','Kick + bass','four on the floor'],['snare','Clap','beats 2 and 4'],['chords','Chord stabs','F, C, G']];
+const LVL={melody:.5,hat:.3,bass:.75,snare:.45,chords:.3};
 const MOVES=[['step','Step','●','heel then ball pressed'],['foot','Foot up','▲','one foot\'s FSRs drop to 0, foot tilts up'],['jump','Jump','■','accel spike, both FSRs 0 then pressed'],['spin','Spin','★','gyro spinning fast'],['pose','Pose','◆','one foot up, very little motion for 1 s'],['tap','Tap','5×','ball-of-foot tap']];
 const KEYS={A:['q','w','e','r','t','y','u'],B:['a','s','d','f','g','h','j']};
 const $=id=>document.getElementById(id);
@@ -209,17 +209,19 @@ function bass(m,t,v,dest){ const f=ctx.createBiquadFilter(); f.type='lowpass'; f
 function pad(ch,t,dur,dest){ ch.forEach(m=>[-.15,.15].forEach(d=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=hz(m+12)*(1+d/100); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.07,t+.25); g.gain.setValueAtTime(.07,t+dur-.3); g.gain.linearRampToValueAtTime(0,t+dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t+dur+.05); })); }
 function bell(m,t,v,dest){ [[1,1,1.2],[2.76,.25,.4],[5.4,.08,.2]].forEach(([r,a,d])=>osc('sine',hz(m)*r,t,1.3,v*a,dest,d)); }
 function crash(t,v,dest){ nz(t,2.2,v*.3,'highpass',3500,dest); }
+function pluck(m,t,v,dur,cut,dest){ const f=ctx.createBiquadFilter(), g=ctx.createGain(); f.type='lowpass'; f.frequency.setValueAtTime(cut,t); f.frequency.exponentialRampToValueAtTime(400,t+dur); env(g,t,.003,v,dur); f.connect(g); g.connect(dest);
+  [-.4,0,.4].forEach(d=>{ const o=ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=hz(m)*(1+d/100); o.connect(f); o.start(t); o.stop(t+dur+.05); }); }
 
 // ---------------------------------------------------------------- song scheduler
 function schedule(){
   while(nextStep<ctx.currentTime+.12){
     const s=step%LOOP, bar=Math.floor(s/16), b=s%16, ch=PROG[bar], t=nextStep;
-    if(MEL[s]) bell(NOTE[MEL[s]]-12,t,.5,pan(lg.melody,.15));
-    if(s%2===0) nz(t,.05,b%4===0?.5:.3,'highpass',7000,pan(lg.hat,.3));
-    if(b===0||b===8){ bass(ROOT[ch],t,1,lg.bass); kick(t,.8,lg.bass); }
-    if(b===14) bass(ROOT[ch]+12,t,.5,lg.bass);
-    if(b===4||b===12){ nz(t,.18,.7,'bandpass',2500,lg.snare,.7); osc('sine',185,t,.15,.4,lg.snare,.12); }
-    if(b===0) pad(CH[ch],t,16*S16,lg.chords);
+    HOOK[bar].forEach(([k,m])=>{ if(k===b){ pluck(m,t,.22,.35,3500,pan(lg.melody,.15)); bell(m+12,t,.12,pan(lg.melody,.15)); } });
+    if(b%4===2) nz(t,.14,.45,'highpass',6500,pan(lg.hat,.25)); else if(b%2===1) nz(t,.04,.18,'highpass',7500,pan(lg.hat,-.25));   // offbeat open hats
+    if(b%4===0) kick(t,1,lg.bass);                                        // four on the floor
+    if(b%4===2) bass(ROOT[ch]+((b===6||b===14)?12:0),t,.9,lg.bass);     // pumping offbeat bass
+    if(b===4||b===12){ [0,.011,.022].forEach(d=>nz(t+d,.05,.45,'bandpass',1800,lg.snare,.8)); nz(t,.18,.35,'bandpass',2500,lg.snare,.7); osc('sine',185,t,.12,.3,lg.snare,.1); }
+    if([0,3,6,10].includes(b)) CH[ch].concat([CH[ch][0]+12]).forEach(m=>pluck(m+12,t,.07,.25,3000,lg.chords));   // syncopated chord stabs
     nextStep+=S16; step++;
   }
 }
