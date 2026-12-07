@@ -329,46 +329,47 @@ function sway(id){ audio(); const pl=P[id]; pl.sway=!pl.sway; span('sway',id,pl.
 // ---------------------------------------------------------------- feet-up build: the longer (and higher) a leg stays up, the more the music grows
 const BLD={A:null,B:null};
 function buildStart(id){
-  audio(); if(BLD[id]) return;
+  audio(); if(BLD[id]){ BLD[id].landing=null; return; }                 // lifted again while gliding down: carry on from here
   const out=pan(lg.players,id==='A'?-.45:.45), sw=ctx.createGain(); sw.gain.value=0; sw.connect(out);
   const oscs=[36,48,43].map(m=>{ const g=ctx.createGain(); g.gain.value=0; g.connect(sw); const o=ctx.createOscillator(), o2=ctx.createOscillator(), g2=ctx.createGain();
     o.frequency.value=hz(m); o2.frequency.value=hz(m)*2; g2.gain.value=.25; o.connect(g); o2.connect(g2); g2.connect(g); o.start(); o2.start(); return {o,o2,g}; });
-  const inst=P[id].inst, t=ctx.currentTime;
-  BLD[id]={p:0,h:.6,sw,oscs,out,nextArp:t+.05,k:0,stage:0,held:false};
-  addLog(id,'one foot stays up, the other down','feet_up_build','Notes climb; low C swells underneath');
+  const t=ctx.currentTime;
+  BLD[id]={p:0,h:.1,sw,oscs,out,nextArp:t+.02,k:0,stage:0,held:false,landing:null};
+  addLog(id,'one foot stays up, the other down','feet_up_build','Single notes: higher foot = higher and faster');
 }
 const noteRate=h=>.6+12*h*h;   // notes per second from foot height: 20% ≈ 1/s, 50% ≈ 3.6/s, 75% ≈ 7/s, 100% ≈ 12.6/s
-function buildHeight(id,h){ const b=BLD[id]; if(!b) return; b.h=Math.max(0,Math.min(1,h));
+function buildHeight(id,h){ const b=BLD[id]; if(!b||b.landing) return; b.h=Math.max(0,Math.min(1,h));
   if(ctx&&b.nextArp-ctx.currentTime>1/noteRate(b.h)) b.nextArp=ctx.currentTime+.02; }   // a faster height takes effect right away
 function buildTick(){
   if(!ctx) return; const t=ctx.currentTime, CL=[60,62,64,67,69,72,74,76,79,81,84];
   for(const id of ['A','B']){ const b=BLD[id]; if(!b) continue;
-    b.p=Math.min(1,b.p+.04/9*(.5+b.h)); const p=b.p;                      // ~9 s to the top at a normal height, faster when higher
-    b.sw.gain.setTargetAtTime(.05+.5*p**1.6,t,.08);
+    const inst=P[id].inst, off=inst==='guitar'?-12:0;
+    let fade=1;
+    if(b.landing){ const L=b.landing, q=Math.min(1,(t-L.t0)/L.dur); b.h=L.from*(1-q); fade=L.from>0? b.h/L.from : 0;   // glide down: lower and sparser
+      if(q>=1||b.h<=.02){ play(inst,CL[0]+off,t+.01,.45,b.out); buildStop(id,true);
+        addLog(id,'foot back on the ground (heel and ball pressed)','foot_down','Notes stepped down and slowed to a stop on low C'); continue; } }
+    else b.p=Math.min(1,b.p+.04/9*(.5+b.h));                                // the low swell still grows the longer the foot is up
+    const p=b.p;
+    b.sw.gain.setTargetAtTime((.05+.5*p**1.6)*fade,t,.08);
     [0,1/3,2/3].forEach((s0,i)=>b.oscs[i].g.gain.setTargetAtTime(Math.min(1,Math.max(0,(p-s0)/.25))**1.5*(i?.35:.5),t,.1));   // C2, then + C3, then + G2
     const st=p>=1?3:p>=2/3?2:p>=1/3?1:0;
-    if(st>b.stage){ b.stage=st; addLog(id,'foot still up'+(b.h>.75?' (high)':''),st===3?'feet_up_top':`feet_up_build ${st}/3`,['','+ C3, getting louder','+ G2, getting louder','Top: one note held over the full chord'][st]); }
-    const inst=P[id].inst, off=inst==='guitar'?-12:0;
-    if(b.h>=.95){ if(!b.held){ b.held=true; play(inst,CL[CL.length-1]+off,t+.01,.7,b.out); } }   // foot all the way up: one note, held
+    if(st>b.stage&&!b.landing){ b.stage=st; addLog(id,'foot still up'+(b.h>.75?' (high)':''),`feet_up_build ${st}/3`,['','+ C3 in the swell','+ G2 in the swell','Swell at full'][st]); }
+    if(b.h>=.95&&!b.landing){ if(!b.held){ b.held=true; play(inst,CL[CL.length-1]+off,t+.01,.7,b.out); } }   // foot all the way up: one note, held
     else { if(b.held&&b.h<.9){ b.held=false; b.nextArp=t+.02; }
-      if(!b.held) while(b.nextArp<t+.1){ const m=CL[Math.min(CL.length-1,Math.floor(p*CL.length)+(b.k%2))];
-        play(inst,m+off,b.nextArp,.22+.4*p,b.out); b.k++; b.nextArp+= 1/noteRate(b.h); } }
+      if(!b.held) while(b.nextArp<t+.1){ const idx=Math.round(b.h*(CL.length-1)), m=CL[Math.max(0,idx-(b.k%2))];   // pitch follows height
+        play(inst,m+off,b.nextArp,.25+.35*b.h,b.out); b.k++; b.nextArp+= 1/noteRate(b.h); } }
   }
 }
 function buildStop(id,silent){ const b=BLD[id]; if(!b) return; BLD[id]=null; const t=ctx.currentTime;
   b.sw.gain.cancelScheduledValues(t); b.sw.gain.setTargetAtTime(0,t,.15); b.oscs.forEach(x=>{ x.o.stop(t+1); x.o2.stop(t+1); });
   if(!silent) addLog(id,'foot back down','feet_down',`Build fades (reached ${Math.round(b.p*100)}%)`); }
-// foot down: notes fall back to C and land; a higher foot falls further and lands bigger
-function footDown(id,peak){ audio(); const b=BLD[id], prog=b?b.p:0; buildStop(id,true);
-  const inst=P[id].inst, out=pan(lg.players,id==='A'?-.45:.45), t=ctx.currentTime+.005, CL=[60,62,64,67,69,72,74,76,79,81,84], off=inst==='guitar'?-12:0;
-  const from=Math.max(2,Math.round(prog*(CL.length-1))), count=2+Math.round(Math.min(1,peak)*3), land=t+count*.07;
-  for(let i=0;i<count;i++){ const idx=Math.round(from*(1-(i+1)/(count+1))); play(inst,CL[idx]+off,t+i*.07,.45,out); }
-  play(inst,60+off,land,.55,out); CH.C.forEach(m=>play(inst,m+12+off,land,.25+.3*peak,out)); kick(land,.3+.6*peak,out);
-  addLog(id,'foot back on the ground (heel and ball pressed)','foot_down',`Notes fall back to C and land${peak>.7?' (big landing)':''}`); }
+// foot down: glide from the current height to the floor, so the notes step down and space out, then stop on low C
+function footDown(id){ audio(); const b=BLD[id]; if(!b){ addLog(id,'foot back on the ground','foot_down','—'); return; }
+  if(!b.landing) b.landing={from:Math.max(b.h,.05),t0:ctx.currentTime,dur:.3+1.5*b.h}; }
 const FS={A:{up:false,peak:0},B:{up:false,peak:0}};
 function footSlide(id,h){ audio(); const st=FS[id]; const lab=$('fhv'+id); if(lab) lab.textContent= h<.05?'Foot: down': h>=.95?'Foot: top · hold':`Foot: ${Math.round(h*100)}% · ${noteRate(h).toFixed(1)}/s`;
   if(!st.up&&h>=.1){ st.up=true; st.peak=h; move(id,'foot'); buildStart(id); }
-  if(st.up){ st.peak=Math.max(st.peak,h); buildHeight(id,h); if(h<.05){ st.up=false; footDown(id,st.peak); st.peak=0; } } }
+  if(st.up){ st.peak=Math.max(st.peak,h); buildHeight(id,h); if(h<.05){ st.up=false; footDown(id); st.peak=0; } } }
 function setFoot(id,h){ const r=$('fh'+id); if(r) r.value=Math.round(h*100); footSlide(id,h); }
 function holdFoot(id,dur,h=.6){ setFoot(id,h); setTimeout(()=>setFoot(id,0),dur*1000); }
 

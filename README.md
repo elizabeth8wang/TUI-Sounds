@@ -7,7 +7,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
-- **Foot height slider** for each player: past 10% the chord plays and notes start climbing. The note speed follows the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s); all the way up holds one top note. Below 5% the notes fall back to C and land. Holding E / D does the same at 60%.
+- **Foot height slider** for each player: past 10% single notes start. Both pitch and speed follow the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s), so raising the foot climbs and speeds up and lowering it steps down and slows; all the way up holds one top note. Below 5% (or if the foot drops suddenly) the notes glide down, space out and stop on a low C. Holding E / D does the same at 60%.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
@@ -42,7 +42,7 @@ Player files (same names in the piano and guitar folders):
 |---|---|---|
 | Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
 | Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
-| Foot down | `foot-down_landing-small` (foot was low), `foot-down_landing-big` (foot was high) | Notes fall back to C and land with a soft thump; pick by how high the foot got |
+| Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
 | Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |
