@@ -6,14 +6,14 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 
 `index.html` is the interactive prototype. Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
-- **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap) plus "touch shoes" to swap instruments.
+- **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
 - **Hold Foot up** (or key E / D) and the music climbs for as long as you hold it.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
 - **Snap to beat** (off by default) makes player sounds wait for the next 16th note.
 
-Keyboard: Player A `Q W E R T Y U`, Player B `A S D F G H J`, space = touch shoes.
+Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch shoes.
 
 ## How the song works
 
@@ -45,6 +45,7 @@ Player files (same names in the piano and guitar folders):
 | Leg stays up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb right after the chord; play the held note once it reaches the top; fade out when the foot comes down |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
+| Kick | `kick_hit-1-G`, `-2-C`, `-3-F` | Every kick is big (drum, clap, chord, quick run up, crash); next hit each time |
 | Pose | `pose_ring-loop` | Loop while the pose is held |
 | Spin during pose | `pose_plus-spin_crescendo` | Once, over the ring |
 

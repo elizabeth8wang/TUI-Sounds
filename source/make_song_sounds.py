@@ -259,6 +259,17 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             o = secs(k * S16 / 2)
             x[o:o + len(s_)] += s_
         save(f"{folder}/spin_sweep-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
+    for i, c in enumerate(["G", "C", "F"], start=1):                          # kick: always big
+        x = np.zeros(secs(2.6))
+        x[: secs(0.4)] += kick(1.3)
+        x[: secs(0.55)] += bass(ROOT[c], 0.55, 1.0)
+        x[: secs(0.3)] += 0.7 * clap(0.8)
+        ch_ = chord(inst, [m + 12 for m in CH[c]] + [CH[c][0] + 24], 1.0, 0.012 if inst == "guitar" else 0.0, 2.0)
+        x[: len(ch_)] += ch_[: len(x)]
+        for k, d in enumerate((0, 4, 7, 12)):
+            s_ = INST[inst](CH[c][0] + 24 + d, 1.0, .55); o = secs(.09 + k * .045); x[o:o + len(s_)] += s_[: len(x) - o]
+        x[: secs(2.5)] += crash(1.1)
+        save(f"{folder}/kick_hit-{i}-{c}.wav", fade(pan(x, p), 0, 0.3), -1)
     ring_m = 67 if inst == "guitar" else 79
     x = np.zeros(secs(2.5 + 1.5))
     for k in range(int(2.5 / E8)):
