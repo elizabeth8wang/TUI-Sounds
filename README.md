@@ -6,7 +6,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
-- **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
+- **Sound board tab:** buttons for each player's moves (sway, step, foot height, jump, spin, pose, tap, kick, swing with a speed slider) plus "touch shoes" to swap instruments.
 - **Foot height slider** for each player: past 10% single notes start. Both pitch and speed follow the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s), so raising the foot climbs and speeds up and lowering it steps down and slows; all the way up holds one top note. Below 5% (or if the foot drops suddenly) the notes glide down, space out and stop on a low C. Holding E / D does the same at 60%.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
@@ -21,6 +21,7 @@ Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch 
 - **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
 - **Leg up and down:** single notes on the player's instrument (no chord). The higher the foot, the higher and faster the notes; lowering it steps them back down and spaces them out until they stop on a low C. All the way up holds one top note. The longer the foot stays up, the more a low C swells underneath (C2, then + C3, then + G2).
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
+- **Swing (leg up):** swinging the raised leg back and forth sweeps its notes, up on the forward swing and down on the back swing, faster and louder the faster it swings.
 - **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
 - **Reset:** every player taps 5 times.
 
@@ -44,6 +45,7 @@ Player files (same names in the piano and guitar folders):
 | Tap | `tap_note-1-C` to `tap_note-5-B` | A small step: the next note in the same order as steps, about 4 dB softer |
 | Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
 | Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
+| Swing (leg up) | `swing_sweep-up` (forward), `swing_sweep-down` (back), `swing_fast-example` | Each swing is a quick run of notes around the foot's height: forward runs up, back runs down; faster swings = faster, louder runs. On guitar it's a strum |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
 | Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |

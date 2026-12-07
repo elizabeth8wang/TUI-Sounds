@@ -92,7 +92,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .p:active span.c,.p.flash span.c{transform:scale(.9);background:var(--ring)}
 .p.on span.c{background:var(--ring);color:#fff}
 .p small{font-weight:400;color:var(--mute);font-size:12px}
-.fh{gap:4px}.vr{writing-mode:vertical-lr;direction:rtl;width:30px;height:86px;margin:0;accent-color:var(--ring);cursor:pointer}
+.fh{gap:4px}.swl{display:flex;gap:8px;align-items:center;margin-top:12px}.swl input{flex:1;accent-color:var(--hot)}.swl b{min-width:4.5em}.vr{writing-mode:vertical-lr;direction:rtl;width:30px;height:86px;margin:0;accent-color:var(--ring);cursor:pointer}
 .touch{margin-top:16px;text-align:center}
 @media(max-width:700px){.players{grid-template-columns:1fr}}
 </style>
@@ -175,6 +175,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 // ---------------------------------------------------------------- state
 const P={A:{inst:'piano',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:-99},
          B:{inst:'guitar',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:-99}};
+const SWG={A:{on:false,speed:.5,dir:1,next:0},B:{on:false,speed:.5,dir:1,next:0}};   // leg swing state
 let players=2, ctx=null, master, lg={}, nextStep=0, step=0, t0=0, songOn=false, started=false,
     layersOn=1, swayRun=0, log=[], spans=[], marks=[], hist=[], demoTimers=[], ringTimer=null;
 
@@ -187,7 +188,7 @@ function audio(){
   LAYERS.forEach(([k])=>{lg[k]=ctx.createGain(); lg[k].gain.value=0; lg[k].connect(master)});
   lg.players=ctx.createGain(); lg.players.gain.value=.9; lg.players.connect(comp);
   t0=ctx.currentTime; nextStep=ctx.currentTime+.1;
-  setInterval(schedule,25); setInterval(tick,100); setInterval(buildTick,40); requestAnimationFrame(draw);
+  setInterval(schedule,25); setInterval(tick,100); setInterval(buildTick,40); setInterval(swingTick,30); requestAnimationFrame(draw);
   kickReady=kickBytes.then(b=>b?ctx.decodeAudioData(b):null).then(buf=>{ kickBuf=buf; return buf; }).catch(()=>null);   // the team's kick sound
   // pre-build every guitar note we use, a few per frame, so the first pluck never hitches
   const warm=[...new Set([43,48,50,52,55,57,59,60,62,64,65,67,69,71,72,74,76,79,91,53].concat([36,41,43].map(m=>m+12),[36,41,43].map(m=>m+19),[36,41,43].map(m=>m+24)))]; (function w(){ for(let k=0;k<3&&warm.length;k++) gbuf(warm.shift()); if(warm.length) setTimeout(w,16); })();
@@ -317,6 +318,7 @@ function tap(id){
   render();
 }
 function reset(){
+  ['A','B'].forEach(k=>{ SWG[k].on=false; });
   buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ FS[k].up=false; FS[k].peak=0; const r=$('fh'+k); if(r) r.value=0; });
   master.gain.setTargetAtTime(0,ctx.currentTime,.4);
   [84,88,91].forEach(m=>bell(m,ctx.currentTime+.1,.4,lg.players));
@@ -358,7 +360,7 @@ function buildTick(){
     if(st>b.stage&&!b.landing){ b.stage=st; addLog(id,'foot still up'+(b.h>.75?' (high)':''),`feet_up_build ${st}/3`,['','+ C3 in the swell','+ G2 in the swell','Swell at full'][st]); }
     if(b.h>=.95&&!b.landing){ if(!b.held){ b.held=true; play(inst,CL[CL.length-1]+off,t+.01,.7,b.out); } }   // foot all the way up: one note, held
     else { if(b.held&&b.h<.9){ b.held=false; b.nextArp=t+.02; }
-      if(!b.held) while(b.nextArp<t+.1){ const idx=Math.round(b.h*(CL.length-1)), m=CL[Math.max(0,idx-(b.k%2))];   // pitch follows height
+      if(!b.held&&!SWG[id].on) while(b.nextArp<t+.1){ const idx=Math.round(b.h*(CL.length-1)), m=CL[Math.max(0,idx-(b.k%2))];   // pitch follows height
         play(inst,m+off,b.nextArp,.25+.35*b.h,b.out); b.k++; b.nextArp+= 1/noteRate(b.h); } }
   }
 }
@@ -375,6 +377,27 @@ function footSlide(id,h){ audio(); const st=FS[id]; const lab=$('fhv'+id); if(la
 function setFoot(id,h){ const r=$('fh'+id); if(r) r.value=Math.round(h*100); footSlide(id,h); }
 function holdFoot(id,dur,h=.6){ setFoot(id,h); setTimeout(()=>setFoot(id,0),dur*1000); }
 
+
+// ---------------------------------------------------------------- leg swing: each swing sweeps the raised leg's notes; forward = up, back = down
+const swWord=v=>v<.34?'slow':v<.67?'medium':'fast';
+const swRate=v=>.6+2.4*v;                       // half-swings per second: slow ≈ 0.6, medium ≈ 1.8, fast ≈ 3
+function toggleSwing(id,fromFig){ audio(); const s=SWG[id]; s.on=!s.on;
+  if(s.on){ if(!BLD[id]){ if(fromFig) F[id].target[1]=.5; else setFoot(id,.4); }
+    s.dir=1; s.next=ctx.currentTime+.05; addLog(id,'gyro swinging back and forth, foot off the ground','swing_start',`Notes sweep up and down (${swWord(s.speed)})`); }
+  else { if(fromFig) F[id].target[1]=0; if(BLD[id]) BLD[id].nextArp=ctx.currentTime+.02; addLog(id,'swinging stops','swing_stop','Back to single notes'); }
+  render(); }
+function sweep(id,dir,t0,dur,h,out){
+  const inst=P[id].inst, off=inst==='guitar'?-12:0, CL=[60,62,64,67,69,72,74,76,79,81,84], c=Math.round(h*(CL.length-1));
+  let ns=CL.slice(Math.max(0,c-2),Math.min(CL.length,c+4)); if(dir<0) ns=ns.reverse();
+  const gap= inst==='guitar'? Math.min(.035,dur*.18) : dur*.7/ns.length, v=.25+.4*SWG[id].speed;   // guitar = strum, piano = quick run
+  ns.forEach((m,i)=>play(inst,m+off,t0+i*gap,v*(i===ns.length-1?1.1:.8),out)); }
+function swingTick(){
+  if(!ctx) return; const t=ctx.currentTime;
+  for(const id of ['A','B']){ const s=SWG[id]; if(!s.on) continue; const b=BLD[id];
+    if(!b||b.landing){ if(!b&&FS[id].up===false&&F[id].building==null&&t>s.next+1.5){ s.on=false; addLog(id,'foot back down','swing_stop','Swing ends with the foot down'); render(); } continue; }
+    const half=1/swRate(s.speed);
+    if(s.next<t) s.next=t+.02;
+    while(s.next<t+.12){ sweep(id,s.dir,s.next,half,b.h,b.out); s.dir*=-1; s.next+=half; } } }
 // ---------------------------------------------------------------- UI
 function flash(id,kind){ const b=document.querySelector(`[data-p="${id}"][data-k="${kind}"]`); if(!b) return; b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),160); }
 function buildPlayers(){
@@ -383,12 +406,15 @@ function buildPlayers(){
     <div class="pads">
       <button class="p" data-p="${id}" data-k="sway" style="--ring:#6aa15c"><span class="c">~</span>Sway<small>${KEYS[id][0].toUpperCase()} · toggle</small></button>
       ${MOVES.map(([k,l,sym],i)=>k==='foot'?`<div class="p fh"><input type="range" class="vr" min="0" max="100" value="0" data-fh="${id}" id="fh${id}" aria-label="Player ${id} foot height"><span id="fhv${id}">Foot: down</span><small>${KEYS[id][i+1].toUpperCase()} · hold</small></div>`:`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':''}</small></button>`).join('')}
-      <div class="small" style="grid-column:span 1;align-self:center" id="note${id}"></div>
-    </div></div>`).join('');
+      <button class="p" data-p="${id}" data-k="swing"><span class="c">≈</span>Swing<small>toggle</small></button>
+      <div class="small" style="grid-column:span 2;align-self:center" id="note${id}"></div>
+    </div>
+    <label class="swl small">Swing speed <input type="range" min="0" max="100" value="${Math.round(SWG[id].speed*100)}" data-sws="${id}" aria-label="Player ${id} swing speed"><b id="swv${id}">${swWord(SWG[id].speed)}</b></label></div>`).join('');
   document.querySelectorAll('[data-fh]').forEach(r=>r.addEventListener('input',()=>footSlide(r.dataset.fh,r.value/100)));
   document.querySelectorAll('button.p').forEach(b=>{ const {p,k}=b.dataset;
     if(k==='foot'){ b.addEventListener('pointerdown',()=>{ move(p,'foot'); buildStart(p); buildHeight(p,.6); }); ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>buildStop(p))); return; }
-    b.addEventListener('click',()=>{ k==='sway'?sway(p):move(p,k); }); });
+    b.addEventListener('click',()=>{ k==='sway'?sway(p):k==='swing'?toggleSwing(p):move(p,k); }); });
+  document.querySelectorAll('[data-sws]').forEach(r=>r.addEventListener('input',()=>{ const id=r.dataset.sws; SWG[id].speed=r.value/100; $('swv'+id).textContent=swWord(SWG[id].speed); }));
   render();
 }
 function render(){
@@ -396,7 +422,7 @@ function render(){
   $('songstate').textContent= songOn? `· playing, ${layersOn} of 5 layers` : started? `· paused (layers kept: ${layersOn})` : '· silent, waiting for someone to sway';
   ['A','B'].forEach(id=>{ const pl=P[id], el=$('inst'+id); if(!el) return; el.textContent=pl.inst; el.style.background=`var(--${pl.inst})`;
     $('pl'+id).style.borderColor=`var(--${pl.inst})`;
-    document.querySelectorAll(`[data-p="${id}"]`).forEach(b=>{ b.style.setProperty('--ring', b.dataset.k==='sway'?'#6aa15c':`var(--${pl.inst})`); b.classList.toggle('on',(b.dataset.k==='sway'&&pl.sway)||(b.dataset.k==='pose'&&pl.pose)); });
+    document.querySelectorAll(`[data-p="${id}"]`).forEach(b=>{ b.style.setProperty('--ring', b.dataset.k==='sway'?'#6aa15c':`var(--${pl.inst})`); b.classList.toggle('on',(b.dataset.k==='sway'&&pl.sway)||(b.dataset.k==='pose'&&pl.pose)||(b.dataset.k==='swing'&&SWG[id].on)); });
     $('note'+id).textContent= pl.pose? 'In pose: Spin = crescendo, Jump = bass pulses' : pl.taps.length? `taps: ${pl.taps.length}/5` : ''; });
   const left=layersOn>=5?0:Math.max(0,8-swayRun);
   $('next').textContent= layersOn>=5? 'full song' : left.toFixed(1);
@@ -427,7 +453,7 @@ function draw(){
 const SCRIPT=[[0,'A','sway'],[12,'A','sway'],[14,'A','sway'],[14,'B','sway'],[24,'A','sway'],[24,'A','foot'],[27,'A','step'],[28,'A','step'],[29,'A','step'],[30,'A','sway'],
   [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
   ...[0,1,2,3,4].flatMap(i=>[[50+i*.38,'A','tap'],[50.12+i*.38,'B','tap']]),[54.5,'A','sway'],[62,'A','sway']];
-function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(FS[k].up) setFoot(k,0); }); buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
+function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(SWG[k].on) toggleSwing(k); }); ['A','B'].forEach(k=>{ if(FS[k].up) setFoot(k,0); }); buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
 $('demo').onclick=()=>{ audio(); stopAll(); setMode(2); ctx.resume();
   const base=performance.now(); addLog('—','—','example_session_start','following the doc timeline');
   SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):k==='foot'?holdFoot(id,id==='A'?2.6:1.5):move(id,k); },t*1000))); };
@@ -486,7 +512,7 @@ function figFrame(){
     const sx=Math.cos(f.spin)||.001;
     f.el.g.setAttribute('transform',`rotate(${sway} ${X} ${GROUND}) translate(${X} 0) scale(${sx.toFixed(3)} 1) translate(${-X} 0)`);
     f.el.g.style.color=`var(--${pl.inst})`;
-    const feet=[0,1].map(i=>{ const back=pl.pose&&i===1; const fx=X+(i?1:-1)*20+(back?38:0)+(i===1&&f.kicking>0?34*Math.min(1,f.kicking/.3):0); return [fx,GROUND-f.lift[i]*95-f.jy]; });
+    const feet=[0,1].map(i=>{ const back=pl.pose&&i===1; const fx=X+(i?1:-1)*20+(back?38:0)+(i===1&&f.kicking>0?34*Math.min(1,f.kicking/.3):0)+(i===1&&SWG[id].on?30*Math.sin(nowp/1000*Math.PI*swRate(SWG[id].speed)):0); return [fx,GROUND-f.lift[i]*95-f.jy]; });
     if(f.touchX>0){ const inner=id==='A'?1:0; feet[inner][0]+=(id==='A'?1:-1)*f.touchX*.8; }
     const legs=feet.map((ft,i)=>{ const hx=X+(i?8:-8), k=knee(hx,hipY,ft[0],ft[1],i?-1:1); return `${hx},${hipY} ${k[0].toFixed(1)},${k[1].toFixed(1)} ${ft[0].toFixed(1)},${ft[1].toFixed(1)}`; });
     f.el.legL.setAttribute('points',legs[0]); f.el.legR.setAttribute('points',legs[1]);
@@ -511,7 +537,7 @@ function spin(id){ audio(); F[id].spinning=.8; move(id,'spin'); }
 function kickFig(id){ audio(); const f=F[id]; f.kicking=.6; f.target[1]=.75; setTimeout(()=>f.target[1]=0,200); move(id,'kick'); }
 function tapFoot(id){ audio(); const f=F[id]; f.tapping=1; for(let k=0;k<5;k++){ setTimeout(()=>{ f.target[1]=.12; setTimeout(()=>{ f.target[1]=0; move(id,'tap'); },120); },k*330); } setTimeout(()=>f.tapping=0,5*330+300); }
 function touchFeet(){ audio(); ['A','B'].forEach(k=>F[k].touchX=0); let t=0; const iv=setInterval(()=>{ t+=.05; const v=Math.sin(Math.min(1,t/1.2)*Math.PI)*40; F.A.touchX=F.B.touchX=v; if(t>=.55&&!touchFeet.done){ touchFeet.done=true; swap(); } if(t>=1.2){ clearInterval(iv); F.A.touchX=F.B.touchX=0; touchFeet.done=false; } },50); }
-const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Leg higher and higher',id=>higher(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin',id=>spin(id)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)],['Kick',id=>kickFig(id)]];
+const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Leg higher and higher',id=>higher(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin',id=>spin(id)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)],['Kick',id=>kickFig(id)],['Swing leg (toggle)',id=>toggleSwing(id,true)]];
 function buildActs(){
   $('acts').innerHTML=['A','B'].map(id=>`<div class="act" style="${players===1&&id==='B'?'display:none':''}"><h3>Player ${id}</h3><div class="row">${ACTS.map(([l],i)=>`<button class="pill" data-fp="${id}" data-fa="${i}">${l}</button>`).join('')}${id==='A'&&players===2?'<button class="pill" data-touch="1" style="border-color:#3aa65a">Touch shoes</button>':''}</div><div class="sens" id="sens${id}"></div></div>`).join('');
   document.querySelectorAll('[data-fp]').forEach(b=>b.addEventListener('click',()=>{ audio(); ACTS[+b.dataset.fa][1](b.dataset.fp); }));
@@ -525,6 +551,7 @@ $('cmdform').addEventListener('submit',e=>{ e.preventDefault(); audio();
   else if(/sway|rock|dance side/.test(raw)){ if(!P[id].sway) sway(id); say('sway'); }
   if(/pose|dancer|ballet/.test(raw)){ pose(id); say("dancer's pose"); }
   if(/higher|up and up|keep (raising|lifting|going)/.test(raw)){ higher(id,/left/.test(raw)?0:1); say('leg higher and higher'); }
+  else if(/swing/.test(raw)){ if(/fast/.test(raw)) SWG[id].speed=.9; else if(/slow/.test(raw)) SWG[id].speed=.15; toggleSwing(id,true); say(`swing leg (${swWord(SWG[id].speed)})`); }
   else if(/kick/.test(raw)){ kickFig(id); say('kick'); }
   else if(/(raise|lift).*(left)|left.*(leg|foot)/.test(raw)){ raise(id,0); say('raise left leg'); }
   else if(/(raise|lift).*(right)|right.*(leg|foot)/.test(raw)){ raise(id,1); say('raise right leg'); }

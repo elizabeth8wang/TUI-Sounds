@@ -268,6 +268,22 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             k += 1; tt += 1 / rate(h)
         s_ = INST[inst](CLd[0] + off, 1.5, .45); o = secs(dur); x[o:o + len(s_)] += s_[: len(x) - o]
         save(f"{folder}/foot-down_descent-{name}.wav", fade(pan(x, p), 0, .3), -4)
+    def sweep_notes(direction, h=0.5):                                       # leg swing: forward = run up, back = run down
+        c = round(h * (len(CLd) - 1)); ns = CLd[max(0, c - 2): min(len(CLd), c + 4)]
+        return ns if direction > 0 else ns[::-1]
+    for name, d in (("up", 1), ("down", -1)):
+        ns = sweep_notes(d); x = np.zeros(secs(1.6))
+        gap = 0.03 if inst == "guitar" else 0.06
+        for i, m in enumerate(ns):
+            s_ = INST[inst](m + off, 1.2, .55 * (1.1 if i == len(ns) - 1 else .8)); o = secs(i * gap); x[o:o + len(s_)] += s_[: len(x) - o]
+        save(f"{folder}/swing_sweep-{name}.wav", fade(pan(x, p), 0, .2), -4)
+    half = 1 / 3.0; x = np.zeros(secs(4.0)); d, tt = 1, 0.0                  # fast swinging, back and forth for 4 s
+    while tt < 3.6:
+        ns = sweep_notes(d); gap = 0.03 if inst == "guitar" else half * .7 / len(ns)
+        for i, m in enumerate(ns):
+            s_ = INST[inst](m + off, .8, .5); o = secs(tt + i * gap); x[o:o + len(s_)] += s_[: len(x) - o]
+        d *= -1; tt += half
+    save(f"{folder}/swing_fast-example.wav", fade(pan(x, p), 0, .3), -4)
     ring_m = 67 if inst == "guitar" else 79
     x = np.zeros(secs(2.5 + 1.5))
     for k in range(int(2.5 / E8)):
