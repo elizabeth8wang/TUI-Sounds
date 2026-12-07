@@ -19,7 +19,7 @@ Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch 
 
 - **Sway:** the melody hook starts softly and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: offbeat hi-hats, kick + bass (four on the floor), clap, chord stabs. Stopping fades the music to silence; swaying again brings it back with the layers kept.
 - **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
-- **Leg up and holding:** after the chord, an arpeggio keeps climbing on the player's instrument, while a low C swells louder and fuller underneath (C2, then + C3, then + G2). It takes about 9 seconds to reach the top (faster when the leg is higher), then one top note is held over the full chord. Putting the foot down fades it out.
+- **Leg up and holding:** single notes start climbing right away (no chord) on the player's instrument, while a low C swells louder and fuller underneath (C2, then + C3, then + G2). It takes about 9 seconds to reach the top (faster when the leg is higher), then one top note is held over the full chord. Putting the foot down fades it out.
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
 - **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
 - **Reset:** every player taps 5 times.
@@ -41,8 +41,7 @@ Player files (same names in the piano and guitar folders):
 | Move | Files | How to play them |
 |---|---|---|
 | Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
-| Foot up | `foot-up_chord-1-F`, `-2-C`, `-3-G` | Next chord each time |
-| Leg stays up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb right after the chord; play the held note once it reaches the top; fade out when the foot comes down |
+| Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
 | Foot down | `foot-down_landing-small` (foot was low), `foot-down_landing-big` (foot was high) | Notes fall back to C and land with a soft thump; pick by how high the foot got |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |

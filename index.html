@@ -270,7 +270,7 @@ function move(id,kind){
   const n=pl.cyc[kind]=(pl.cyc[kind]??-1)+1, v=first?1:.6;
   let snd='';
   if(kind==='step'){ const nm=STEPS[n%5]; play(inst,NOTE[nm]-(inst==='guitar'?12:0),t,.8,out); snd=`${inst} note ${nm}`; }
-  if(kind==='foot'){ const c=['F','C','G'][(n+(id==='B'?1:0))%3]; CH[c].forEach((m,i)=>play(inst,m+12,t+i*(inst==='guitar'?.025:0),v,out)); snd=`${first?'BIG ':''}${inst} ${c} chord`; }
+  if(kind==='foot'){ snd='single notes start climbing (no chord)'; }   // foot up: no chord, the climb's single notes carry it
   if(kind==='jump'){ const c=['G','C','F'][n%3]; [0,7,12].forEach((d,i)=>play(inst,ROOT[c]+12+d,t+i*.012,v,out)); kick(t,v*1.2,out); bass(ROOT[c],t,v,out); snd=`${first?'BIG ':''}${inst} ${c} hit + low thump`; }
   if(kind==='spin'){ const c=['C','F','G'][n%3]; CH[c].concat(CH[c].map(m=>m+12)).forEach((m,i)=>play(inst,m+12,t+i*S16/2,v*.8,out)); snd=`${first?'BIG ':''}${inst} ${c} sweep up`; }
   if(kind==='kick'&&(kickBuf||kickReady)){ const go=buf=>{ if(!buf) return; const src=ctx.createBufferSource(); src.buffer=buf; src.connect(out); src.start(Math.max(t,ctx.currentTime)); };
@@ -280,7 +280,7 @@ function move(id,kind){
     CH[c].concat([CH[c][0]+12]).forEach((m,i)=>play(inst,m+12,t+i*(inst==='guitar'?.012:0),1,out));
     [0,4,7,12].forEach((d,i)=>play(inst,CH[c][0]+24+d,t+.09+i*.045,.55,out)); crash(t,1.1,out);
     snd=`BIG kick: ${inst} ${c} chord + drum + crash`; }
-  if(first&&kind!=='step'&&kind!=='kick') crash(t,1,out);
+  if(first&&kind!=='step'&&kind!=='kick'&&kind!=='foot') crash(t,1,out);
   addLog(id,SENSE[kind],first&&kind!=='step'&&kind!=='kick'?`new_move: ${kind==='foot'?'foot_up':kind}`:kind,snd);
   flash(id,kind);
 }

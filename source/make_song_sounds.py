@@ -244,9 +244,6 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
     lift = 0 if inst == "piano" else 3          # guitar plucks peak fast and read quieter; even them out
     for i, nm in enumerate(STEPS, start=1):
         save(f"{folder}/step_note-{i}-{nm}.wav", fade(pan(INST[inst](NOTE[nm] + off, 1.6, 0.8), p), 0, 0.1), -6 + lift)
-    for i, c in enumerate(["F", "C", "G"], start=1):
-        save(f"{folder}/foot-up_chord-{i}-{c}.wav", fade(pan(chord(inst, [m + 12 for m in CH[c]] + [CH[c][0] + 24]), p), 0, 0.2), -3 + lift)
-    for i, c in enumerate(["G", "C", "F"], start=1):
         x = chord(inst, [ROOT[c] + 12 + d for d in (0, 7, 12)], 1.0, 0.012)
         x[: secs(0.8)] += thump(0.9)
         x[: secs(0.55)] += bass(ROOT[c], 0.55, 0.8)
