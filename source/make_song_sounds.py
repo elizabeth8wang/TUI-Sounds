@@ -260,6 +260,26 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             o = secs(k * 0.09)
             x[o:o + len(s_)] += s_
         save(f"{folder}/spin_{'right' if deg > 0 else 'left'}-{abs(deg)}deg_{steps}-notes-{'up' if deg > 0 else 'down'}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
+    def glide(steps):                                                        # slide: one held note bends `steps` scale notes, then settles in tune
+        smidi = lambda i: 60 + 12 * (i // 7) + [0, 2, 4, 5, 7, 9, 11][i % 7]
+        base, dur = 7, 1.6
+        t = np.arange(secs(dur)) / SR
+        k = np.clip(t / 0.7, 0, 1); e = np.where(k < .5, 2 * k * k, 1 - (-2 * k + 2) ** 2 / 2)
+        x_ = base + steps * e
+        lo = np.floor(x_).astype(int)
+        m = np.array([smidi(i) for i in lo]) + (np.array([smidi(i + 1) for i in lo]) - np.array([smidi(i) for i in lo])) * (x_ - lo) + off
+        f = 440 * 2 ** ((m - 69) / 12)
+        if inst == "guitar": f = f * (1 + 0.006 * np.sin(2 * np.pi * 5.5 * t))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        if inst == "piano":
+            y = .5 * np.sin(ph) + .08 * (2 / np.pi) * np.arcsin(np.sin(2 * ph)) + .05 * np.sin(3 * ph)
+        else:
+            saw = 2 * ((ph / (2 * np.pi)) % 1) - 1
+            y = filt(.22 * saw + .08 * np.sign(np.sin(ph * 1.003)), "low", 2200)
+        a = np.minimum(1, t / 0.03) * np.where(t < 1.0, 1, np.exp(-(t - 1.0) / 0.18))
+        return y * a
+    save(f"{folder}/slide_forward_glide-up-3-notes.wav", fade(pan(glide(3), p), 0, 0.1), -4 + lift)
+    save(f"{folder}/slide_back_glide-down-3-notes.wav", fade(pan(glide(-3), p), 0, 0.1), -4 + lift)
     CLd = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84]
     rate = lambda h: .6 + 12 * h * h                                          # notes per second from foot height (same as the board)
     for name, h0 in (("from-high", 0.9), ("from-middle", 0.5)):              # foot down: notes step down and space out, end on low C

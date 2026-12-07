@@ -92,7 +92,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .p:active span.c,.p.flash span.c{transform:scale(.9);background:var(--ring)}
 .p.on span.c{background:var(--ring);color:#fff}
 .p small{font-weight:400;color:var(--mute);font-size:12px}
-.fh{gap:4px}.swl{display:flex;gap:8px;align-items:center;margin-top:12px}.swl input{flex:1;accent-color:var(--hot)}.swl b{min-width:4.5em}.vr{writing-mode:vertical-lr;direction:rtl;width:30px;height:86px;margin:0;accent-color:var(--ring);cursor:pointer}
+.fh{gap:4px}.swl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.mini{border:2px solid var(--line);background:var(--pad);border-radius:999px;padding:4px 10px;min-height:34px;font-size:13px;font-weight:600}.swl input{flex:1;accent-color:var(--hot)}.swl b{min-width:4.5em}.vr{writing-mode:vertical-lr;direction:rtl;width:30px;height:86px;margin:0;accent-color:var(--ring);cursor:pointer}
 .touch{margin-top:16px;text-align:center}
 @media(max-width:700px){.players{grid-template-columns:1fr}}
 </style>
@@ -126,7 +126,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
     <h2>Stick figures <span class="small">· drag a foot up, or tell them what to do</span></h2>
     <form class="cmd" id="cmdform">
       <select id="cmdwho" aria-label="Which player"><option value="A">Player A</option><option value="B">Player B</option></select>
-      <input id="cmd" placeholder="e.g. raise your left leg, jump, spin 80 degrees left, sway, dancer's pose" aria-label="Tell the stick person what to do">
+      <input id="cmd" placeholder="e.g. raise your left leg, jump, spin 80 degrees left, slide forward, sway, dancer's pose" aria-label="Tell the stick person what to do">
       <button class="pill go" type="submit">Do it</button>
       <span class="small" id="cmdsay"></span>
     </form>
@@ -407,6 +407,42 @@ function swingTick(){
     const half=1/swRate(s.speed);
     if(s.next<t) s.next=t+.02;
     while(s.next<t+.12){ sweep(id,s.dir,s.next,half,b.h,b.out); s.dir*=-1; s.next+=half; } } }
+
+// ---------------------------------------------------------------- slide = glide: one held note that bends up (forward) or down (back), then settles on a scale note
+const DEG=[0,2,4,5,7,9,11];
+const sMidi=i=>60+12*Math.floor(i/7)+DEG[((i%7)+7)%7];                       // scale index → MIDI (0 = C4, 7 = C5), any octave
+const sMidiF=x=>{ const a=Math.floor(x), f=x-a; return sMidi(a)+(sMidi(a+1)-sMidi(a))*f; };   // in-between positions bend smoothly
+const sName=(i,off=0)=>SNAMES[((i%7)+7)%7]+(4+Math.floor(i/7)+off/12);
+const GL={A:null,B:null}, SLIDE_STEPS=5;                                       // a full slide bends 5 scale notes
+function glideStart(id){ audio(); if(GL[id]) return GL[id];
+  const inst=P[id].inst, off=inst==='guitar'?-12:0, t=ctx.currentTime, out=pan(lg.players,id==='A'?-.45:.45), g=ctx.createGain(), base=SPIN[id].at;
+  const f0=hz(sMidi(base)+off), oscs=[];
+  if(inst==='piano'){ [['sine',1,.5],['triangle',2,.08],['sine',3,.05]].forEach(([ty,k,a])=>{ const o=ctx.createOscillator(), og=ctx.createGain(); o.type=ty; o.frequency.value=f0*k; og.gain.value=a; o.connect(og); og.connect(g); oscs.push([o,k]); }); }
+  else { const fl=ctx.createBiquadFilter(); fl.type='lowpass'; fl.frequency.value=2200; fl.Q.value=2; fl.connect(g);
+    [['sawtooth',1,.22],['square',1.003,.08]].forEach(([ty,k,a])=>{ const o=ctx.createOscillator(), og=ctx.createGain(); o.type=ty; o.frequency.value=f0*k; og.gain.value=a; o.connect(og); og.connect(fl); oscs.push([o,k]); });
+    const lfo=ctx.createOscillator(), lg2=ctx.createGain(); lfo.frequency.value=5.5; lg2.gain.value=f0*.006; lfo.connect(lg2); oscs.forEach(([o])=>lg2.connect(o.frequency)); oscs.push([lfo,0]); }   // slide-guitar wobble
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.55,t+.03); g.gain.setTargetAtTime(.38,t+.05,.3); g.connect(out);
+  oscs.forEach(([o])=>o.start(t));
+  GL[id]={g,oscs,off,base,pos:0,max:0,min:0,lastT:t,timer:null};
+  span('slide',id,true); addLog(id,'both FSRs pressed + foot moving along the floor','slide_start',`${inst} holds ${sName(base,off)} and starts to glide`);
+  return GL[id]; }
+function glideMove(id,pos){ const v=GL[id]||glideStart(id), t=ctx.currentTime, dt=Math.max(.01,t-v.lastT);
+  const speed=Math.abs(pos-v.pos)/dt, tc=Math.max(.015,.12/(1+speed*1.5));   // faster slide = quicker bend
+  v.pos=pos; v.lastT=t; v.max=Math.max(v.max,pos); v.min=Math.min(v.min,pos);
+  const f=hz(sMidiF(v.base+pos*SLIDE_STEPS)+v.off); v.oscs.forEach(([o,k])=>{ if(k) o.frequency.setTargetAtTime(f*k,t,tc); });
+  clearTimeout(v.timer); v.timer=setTimeout(()=>{ if(!v.held) glideEnd(id); },500); }
+function glideEnd(id){ const v=GL[id]; if(!v) return; GL[id]=null; clearTimeout(v.timer);
+  const t=ctx.currentTime, end=Math.round(v.base+v.pos*SLIDE_STEPS), f=hz(sMidi(end)+v.off);
+  v.oscs.forEach(([o,k])=>{ if(k) o.frequency.setTargetAtTime(f*k,t,.04); });          // settle in tune
+  v.g.gain.setTargetAtTime(.38,t,.05); v.g.gain.setTargetAtTime(0,t+.35,.18); v.oscs.forEach(([o])=>o.stop(t+1.5));
+  let at=end; while(at>14) at-=7; while(at<0) at+=7; SPIN[id].at=at;                           // the next spin / slide carries on from here (kept within C4 to B5)
+  const dir=end>v.base?'up':end<v.base?'down':'and back';
+  span('slide',id,false); addLog(id,'foot stops sliding',`slide_end`,`glided ${dir} from ${sName(v.base,v.off)}, settles on ${sName(end,v.off)}`);
+  const r=$('sl'+id); if(r) r.value=0; }
+function slideAuto(id,dir){ audio(); glideStart(id); const v=GL[id]; v.held=true; const t0=performance.now(), D=700;
+  if(F[id]) F[id].slide=dir;
+  (function stepIt(){ const k=Math.min(1,(performance.now()-t0)/D), e=k<.5?2*k*k:1-((-2*k+2)**2)/2; glideMove(id,dir*.6*e); const r=$('sl'+id); if(r) r.value=Math.round(dir*60*e);
+    if(k<1) requestAnimationFrame(stepIt); else setTimeout(()=>{ if(F[id]) F[id].slide=0; glideEnd(id); },150); })(); }
 // ---------------------------------------------------------------- UI
 function flash(id,kind){ const b=document.querySelector(`[data-p="${id}"][data-k="${kind}"]`); if(!b) return; b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),160); }
 function buildPlayers(){
@@ -419,11 +455,19 @@ function buildPlayers(){
       <div class="small" style="grid-column:span 2;align-self:center" id="note${id}"></div>
     </div>
     <label class="swl small">Swing speed <input type="range" min="0" max="100" value="${Math.round(SWG[id].speed*100)}" data-sws="${id}" aria-label="Player ${id} swing speed"><b id="swv${id}">${swWord(SWG[id].speed)}</b></label>
-    <label class="swl small">Spin turn <span aria-hidden="true">←</span><input type="range" min="-180" max="180" step="20" value="${SPIN[id].deg}" data-spd="${id}" aria-label="Player ${id} spin turn, left to right in degrees"><span aria-hidden="true">→</span><b id="spv${id}" style="min-width:10.5em">${spinWord(SPIN[id].deg)}</b></label></div>`).join('');
+    <label class="swl small">Spin turn <span aria-hidden="true">←</span><input type="range" min="-180" max="180" step="20" value="${SPIN[id].deg}" data-spd="${id}" aria-label="Player ${id} spin turn, left to right in degrees"><span aria-hidden="true">→</span><b id="spv${id}" style="min-width:10.5em">${spinWord(SPIN[id].deg)}</b></label>
+    <label class="swl small">Slide <span aria-hidden="true">back</span><input type="range" min="-100" max="100" value="0" data-sl="${id}" id="sl${id}" aria-label="Player ${id} slide: drag left to slide back, right to slide forward"><span aria-hidden="true">forward</span>
+      <button class="mini" data-sla="${id}" data-dir="-1">← Slide back</button><button class="mini" data-sla="${id}" data-dir="1">Slide forward →</button></label></div>`).join('');
   document.querySelectorAll('[data-fh]').forEach(r=>r.addEventListener('input',()=>footSlide(r.dataset.fh,r.value/100)));
   document.querySelectorAll('button.p').forEach(b=>{ const {p,k}=b.dataset;
     if(k==='foot'){ b.addEventListener('pointerdown',()=>{ move(p,'foot'); buildStart(p); buildHeight(p,.6); }); ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>buildStop(p))); return; }
     b.addEventListener('click',()=>{ k==='sway'?sway(p):k==='swing'?toggleSwing(p):move(p,k); }); });
+  document.querySelectorAll('[data-sl]').forEach(r=>{ const id=r.dataset.sl;
+    r.addEventListener('pointerdown',()=>{ glideStart(id).held=true; });
+    r.addEventListener('input',()=>glideMove(id,r.value/100));
+    const up=()=>{ if(GL[id]) GL[id].held=false; glideEnd(id); r.value=0; };
+    r.addEventListener('pointerup',up); r.addEventListener('pointercancel',up); });
+  document.querySelectorAll('[data-sla]').forEach(b=>b.addEventListener('click',e=>{ e.preventDefault(); slideAuto(b.dataset.sla,+b.dataset.dir); }));
   document.querySelectorAll('[data-spd]').forEach(r=>r.addEventListener('input',()=>{ const id=r.dataset.spd; SPIN[id].deg=+r.value; $('spv'+id).textContent=spinWord(SPIN[id].deg); }));
   document.querySelectorAll('[data-sws]').forEach(r=>r.addEventListener('input',()=>{ const id=r.dataset.sws; SWG[id].speed=r.value/100; $('swv'+id).textContent=swWord(SWG[id].speed); }));
   render();
@@ -451,7 +495,7 @@ function draw(){
   cx.fillText('Player A',4,32); cx.fillText('Player B',4,80); cx.fillText('Events',4,124); cx.fillText('Layers',4,204);
   cx.globalAlpha=.15; for(let s=Math.ceil(a/5)*5;s<=T;s+=5){ cx.fillRect(X(s),8,1,H-24); } cx.globalAlpha=.6; if(W>=520) for(let s=Math.ceil(a/10)*10;s<=T;s+=10) cx.fillText(s+' s',X(s)-8,H-4);
   cx.globalAlpha=1;
-  spans.forEach(s=>{ const y=s.p==='A'?14:62, x0=X(Math.max(a,s.a)), x1=X(s.b??T); if(x1<L) return; cx.fillStyle=s.kind==='sway'?'#8fbf7f':'#b79be0'; cx.fillRect(x0,y+(s.kind==='pose'?22:0),Math.max(2,x1-x0),s.kind==='pose'?12:22); });
+  spans.forEach(s=>{ const y=s.p==='A'?14:62, x0=X(Math.max(a,s.a)), x1=X(s.b??T); if(x1<L) return; cx.fillStyle=s.kind==='sway'?'#8fbf7f':s.kind==='slide'?'#e3a86a':'#b79be0'; cx.fillRect(x0,y+(s.kind==='sway'?0:22),Math.max(2,x1-x0),s.kind==='sway'?22:12); });
   marks.forEach(m=>{ if(m.t<a) return; const x=X(m.t); const y=m.p==='A'?42:m.p==='B'?90:120; cx.fillStyle=m.ev.startsWith('new_move')?'#d6455d':m.ev.startsWith('layer')?'#3f7fd9':ink; cx.beginPath(); cx.arc(x,m.p.length>1?120:y,4,0,7); cx.fill(); });
   const ev=marks.filter(m=>m.t>=a).slice(-4); cx.fillStyle=ink; cx.font='11px DM Sans, sans-serif'; ev.forEach((m,i)=>{ const x=Math.min(X(m.t)+6,W-130); cx.fillText(m.ev,x,132+i*12); });
   const LC=['#8fb8de','#7fc08f','#e3a86a','#e0899a','#b39ddc'];
@@ -462,12 +506,12 @@ function draw(){
 
 // ---------------------------------------------------------------- example session (same as the timeline in the doc)
 const SCRIPT=[[0,'A','sway'],[12,'A','sway'],[14,'A','sway'],[14,'B','sway'],[24,'A','sway'],[24,'A','foot'],[27,'A','step'],[28,'A','step'],[29,'A','step'],[30,'A','sway'],
-  [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
+  [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[37.2,'B','slideF'],[38.4,'B','slideB'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
   ...[0,1,2,3,4].flatMap(i=>[[50+i*.38,'A','tap'],[50.12+i*.38,'B','tap']]),[54.5,'A','sway'],[62,'A','sway']];
-function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(SWG[k].on) toggleSwing(k); }); ['A','B'].forEach(k=>{ if(FS[k].up) setFoot(k,0); }); buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
+function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(SWG[k].on) toggleSwing(k); }); ['A','B'].forEach(k=>{ if(FS[k].up) setFoot(k,0); }); buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>glideEnd(k)); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
 $('demo').onclick=()=>{ audio(); stopAll(); setMode(2); ctx.resume();
   const base=performance.now(); addLog('—','—','example_session_start','following the doc timeline');
-  SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):k==='foot'?holdFoot(id,id==='A'?2.6:1.5):move(id,k); },t*1000))); };
+  SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):k==='foot'?holdFoot(id,id==='A'?2.6:1.5):k==='slideF'?slideAuto(id,1):k==='slideB'?slideAuto(id,-1):move(id,k); },t*1000))); };
 $('stopall').onclick=stopAll;
 $('snap').onclick=()=>{ snap=!snap; $('snap').textContent=`Snap to beat: ${snap?'on':'off'}`; $('snap').classList.toggle('on',snap); };
 function setMode(n){ players=n; $('mode1').classList.toggle('on',n===1); $('mode2').classList.toggle('on',n===2); if(n===1&&P.B.sway) sway('B'); buildPlayers(); if(typeof buildActs==='function') buildActs(); }
@@ -519,7 +563,7 @@ function figFrame(){
     if((pl.pose||f.jumping)&&f.building!=null){ buildStop(id); f.building=null; }
     if(pl.pose){ f.peak=[0,0]; f.up=[false,false]; }
     const t=nowp/1000, sway=pl.sway? Math.sin(t*Math.PI*2*.7)*9 : 0;
-    const X=cx0(id)+f.touchX*(id==='A'?1:-1), hipY=GROUND-104-f.jy, hip=[X,hipY], sh=[X,hipY-72];
+    f.slx=(f.slx||0)+(((f.slide||0)*22)-(f.slx||0))*.15; const X=cx0(id)+f.touchX*(id==='A'?1:-1)+f.slx, hipY=GROUND-104-f.jy, hip=[X,hipY], sh=[X,hipY-72];
     const sx=Math.cos(f.spin)||.001;
     f.el.g.setAttribute('transform',`rotate(${sway} ${X} ${GROUND}) translate(${X} 0) scale(${sx.toFixed(3)} 1) translate(${-X} 0)`);
     f.el.g.style.color=`var(--${pl.inst})`;
@@ -535,7 +579,7 @@ function figFrame(){
     [0,1].forEach(i=>{ f.el['foot'+i].setAttribute('cx',feet[i][0]); f.el['foot'+i].setAttribute('cy',feet[i][1]); f.el['hit'+i].setAttribute('cx',feet[i][0]); f.el['hit'+i].setAttribute('cy',feet[i][1]); });
     // simulated sensor readout
     const down=i=>f.lift[i]<.08&&f.jy<=0, s=$('sens'+id); if(!s) return;
-    const vals=[['Heel L',down(0)&&!f.tapping?1:0],['Ball L',down(0)?1:0],['Heel R',down(1)&&!f.tapping?1:0],['Ball R',down(1)||f.tapping&&f.lift[1]<.08?1:0],['Gyro',Math.min(1,Math.abs(sway)/9*.6+(f.spinning>0?1:0))],['Accel',Math.min(1,f.jy/40+(f.jumping?.3:0))],['Touch',f.touchX>25?1:0],['Air',down(0)||down(1)?0:1]];
+    const vals=[['Heel L',down(0)&&!f.tapping?1:0],['Ball L',down(0)?1:0],['Heel R',down(1)&&!f.tapping?1:0],['Ball R',down(1)||f.tapping&&f.lift[1]<.08?1:0],['Gyro',Math.min(1,Math.abs(sway)/9*.6+(f.spinning>0?1:0))],['Accel',Math.min(1,f.jy/40+(f.jumping?.3:0)+(f.slide?.5:0))],['Touch',f.touchX>25?1:0],['Air',down(0)||down(1)?0:1]];
     s.innerHTML=vals.map(([k,v])=>`<div>${k}<i><b style="width:${(v*100).toFixed(0)}%"></b></i></div>`).join('');
   });
   requestAnimationFrame(figFrame);
@@ -548,7 +592,7 @@ function spin(id,deg){ audio(); F[id].spinning=.8; F[id].spinDir=Math.sign(deg??
 function kickFig(id){ audio(); const f=F[id]; f.kicking=.6; f.target[1]=.75; setTimeout(()=>f.target[1]=0,200); move(id,'kick'); }
 function tapFoot(id){ audio(); const f=F[id]; f.tapping=1; for(let k=0;k<5;k++){ setTimeout(()=>{ f.target[1]=.12; setTimeout(()=>{ f.target[1]=0; move(id,'tap'); },120); },k*330); } setTimeout(()=>f.tapping=0,5*330+300); }
 function touchFeet(){ audio(); ['A','B'].forEach(k=>F[k].touchX=0); let t=0; const iv=setInterval(()=>{ t+=.05; const v=Math.sin(Math.min(1,t/1.2)*Math.PI)*40; F.A.touchX=F.B.touchX=v; if(t>=.55&&!touchFeet.done){ touchFeet.done=true; swap(); } if(t>=1.2){ clearInterval(iv); F.A.touchX=F.B.touchX=0; touchFeet.done=false; } },50); }
-const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Leg higher and higher',id=>higher(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin 80° right',id=>spin(id,80)],['Spin 80° left',id=>spin(id,-80)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)],['Kick',id=>kickFig(id)],['Swing leg (toggle)',id=>toggleSwing(id,true)]];
+const ACTS=[['Sway (toggle)',id=>sway(id)],['Raise left leg',id=>raise(id,0)],['Raise right leg',id=>raise(id,1)],['Leg higher and higher',id=>higher(id,1)],['Walk 3 steps',id=>walk(id)],['Jump',id=>jump(id)],['Spin 80° right',id=>spin(id,80)],['Spin 80° left',id=>spin(id,-80)],['Slide forward',id=>slideAuto(id,1)],['Slide back',id=>slideAuto(id,-1)],["Dancer's pose (toggle)",id=>pose(id)],['Tap ×5',id=>tapFoot(id)],['Kick',id=>kickFig(id)],['Swing leg (toggle)',id=>toggleSwing(id,true)]];
 function buildActs(){
   $('acts').innerHTML=['A','B'].map(id=>`<div class="act" style="${players===1&&id==='B'?'display:none':''}"><h3>Player ${id}</h3><div class="row">${ACTS.map(([l],i)=>`<button class="pill" data-fp="${id}" data-fa="${i}">${l}</button>`).join('')}${id==='A'&&players===2?'<button class="pill" data-touch="1" style="border-color:#3aa65a">Touch shoes</button>':''}</div><div class="sens" id="sens${id}"></div></div>`).join('');
   document.querySelectorAll('[data-fp]').forEach(b=>b.addEventListener('click',()=>{ audio(); ACTS[+b.dataset.fa][1](b.dataset.fp); }));
@@ -557,6 +601,7 @@ function buildActs(){
 $('cmdform').addEventListener('submit',e=>{ e.preventDefault(); audio();
   const raw=$('cmd').value.toLowerCase(); let id=$('cmdwho').value; if(/\bplayer b\b|\bb\b/.test(raw)) id='B'; else if(/\bplayer a\b/.test(raw)) id='A'; if(players===1) id='A';
   const done=[]; const say=x=>done.push(x);
+  if(/slide|glide|shuffle/.test(raw)){ const d=/back|left/.test(raw)?-1:1; slideAuto(id,d); say(`slide ${d>0?'forward':'back'}`); }
   if(/touch|swap/.test(raw)){ touchFeet(); say('touch shoes'); }
   if(/stop sway|stop/.test(raw)){ if(P[id].sway) sway(id); say('stop swaying'); }
   else if(/sway|rock|dance side/.test(raw)){ if(!P[id].sway) sway(id); say('sway'); }
