@@ -6,7 +6,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
-- **Sound board tab:** buttons for each player's moves (sway, step, foot height, jump, spin, pose, tap, kick, swing with a speed slider) plus "touch shoes" to swap instruments.
+- **Sound board tab:** buttons for each player's moves (sway, step, foot height, jump, spin, pose, tap, kick, swing with a speed slider, and a spin turn slider from left to right) plus "touch shoes" to swap instruments.
 - **Foot height slider** for each player: past 10% single notes start. Both pitch and speed follow the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s), so raising the foot climbs and speeds up and lowering it steps down and slows; all the way up holds one top note. Below 5% (or if the foot drops suddenly) the notes glide down, space out and stop on a low C. Holding E / D does the same at 60%.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
@@ -47,7 +47,8 @@ Player files (same names in the piano and guitar folders):
 | Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
 | Swing (leg up) | `swing_sweep-up` (forward), `swing_sweep-down` (back), `swing_fast-example` | Each swing is a quick run of notes around the foot's height: forward runs up, back runs down; faster swings = faster, louder runs. On guitar it's a strum |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
-| Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
+| Spin right | `spin_right-80deg_4-notes-up`, `spin_right-180deg_9-notes-up` | One C-major scale note up per 20° turned; carries on from where the last spin ended |
+| Spin left | `spin_left-80deg_4-notes-down`, `spin_left-180deg_9-notes-down` | One scale note down per 20° turned |
 | Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |
 | Pose | `pose_ring-loop` | Loop while the pose is held |
 | Spin during pose | `pose_plus-spin_crescendo` | Once, over the ring |

@@ -249,14 +249,17 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
         x[: secs(0.8)] += thump(0.9)
         x[: secs(0.55)] += bass(ROOT[c], 0.55, 0.8)
         save(f"{folder}/jump_hit-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -2)
-    for i, c in enumerate(["C", "F", "G"], start=1):
-        ms = [m + 12 for m in CH[c]] + [m + 24 for m in CH[c]]
-        x = np.zeros(secs(2.6))
-        for k, m in enumerate(ms):
-            s_ = INST[inst](m, 1.8, 0.8)
-            o = secs(k * S16 / 2)
+    SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84]     # spin: one C-major scale note per 20 degrees, from C5
+    for deg in (80, 180, -80, -180):                                         # turn right = up the scale, turn left = down
+        steps, d, at = abs(deg) // 20, (1 if deg > 0 else -1), 7
+        x = np.zeros(secs(steps * 0.09 + 1.9))
+        for k in range(steps):
+            at += d
+            at = at - 7 if at >= len(SCALE) else at + 7 if at < 0 else at
+            s_ = INST[inst](SCALE[at] + off, 1.8, 0.8 if k == steps - 1 else 0.55)
+            o = secs(k * 0.09)
             x[o:o + len(s_)] += s_
-        save(f"{folder}/spin_sweep-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
+        save(f"{folder}/spin_{'right' if deg > 0 else 'left'}-{abs(deg)}deg_{steps}-notes-{'up' if deg > 0 else 'down'}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
     CLd = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84]
     rate = lambda h: .6 + 12 * h * h                                          # notes per second from foot height (same as the board)
     for name, h0 in (("from-high", 0.9), ("from-middle", 0.5)):              # foot down: notes step down and space out, end on low C
