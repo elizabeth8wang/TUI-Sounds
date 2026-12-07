@@ -4,7 +4,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 
 ## Song mode board
 
-`index.html` is the interactive prototype. Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
+`index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
 - **Hold Foot up** (or key E / D) and the music climbs for as long as you hold it.
@@ -33,7 +33,7 @@ The song is a 120 BPM dance groove in the key of C (chords F, C, G), so any soun
 | `sounds/1_song-layers` | The background song as five 8-second loops (4 bars at 120 BPM) that line up and stack: `1_melody-hook`, `2_hi-hats`, `3_kick-and-bass`, `4_clap`, `5_chord-stabs`. Start them together and turn each one up as it joins. |
 | `sounds/2_player-piano` | Every player move on piano (see below). |
 | `sounds/3_player-guitar` | The same moves on guitar. |
-| `sounds/4_shared` | `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell-and-high-C` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
+| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell-and-high-C` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
 | `sounds/demos` | `song_mode_demo.wav` (the 55-second walkthrough) and `leg-up_climb.wav` (just the leg-up climb to the held top note). |
 
 Player files (same names in the piano and guitar folders):
@@ -45,7 +45,7 @@ Player files (same names in the piano and guitar folders):
 | Leg stays up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb right after the chord; play the held note once it reaches the top; fade out when the foot comes down |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
-| Kick | `kick_hit-1-G`, `-2-C`, `-3-F` | Every kick is big (drum, clap, chord, quick run up, crash); next hit each time |
+| Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |
 | Pose | `pose_ring-loop` | Loop while the pose is held |
 | Spin during pose | `pose_plus-spin_crescendo` | Once, over the ring |
 

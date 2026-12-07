@@ -187,6 +187,7 @@ function audio(){
   lg.players=ctx.createGain(); lg.players.gain.value=.9; lg.players.connect(comp);
   t0=ctx.currentTime; nextStep=ctx.currentTime+.1;
   setInterval(schedule,25); setInterval(tick,100); setInterval(buildTick,40); requestAnimationFrame(draw);
+  kickReady=kickBytes.then(b=>b?ctx.decodeAudioData(b):null).then(buf=>{ kickBuf=buf; return buf; }).catch(()=>null);   // the team's kick sound
   // pre-build every guitar note we use, a few per frame, so the first pluck never hitches
   const warm=[...new Set([43,48,50,52,55,57,59,60,62,64,65,67,69,71,72,74,76,79,91,53].concat([36,41,43].map(m=>m+12),[36,41,43].map(m=>m+19),[36,41,43].map(m=>m+24)))]; (function w(){ for(let k=0;k<3&&warm.length;k++) gbuf(warm.shift()); if(warm.length) setTimeout(w,16); })();
   return ctx;
@@ -225,7 +226,8 @@ function schedule(){
     nextStep+=S16; step++;
   }
 }
-let snap=false;   // off = play the instant a move happens; on = wait for the next 16th note of the beat
+const kickBytes=fetch('kick.wav').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);   // start downloading right away
+let kickBuf=null, kickReady=null, snap=false;   // off = play the instant a move happens; on = wait for the next 16th note of the beat
 const q16=()=>{ const n=ctx.currentTime+.005; if(!snap||!songOn) return n; let g=nextStep; while(g-S16>=n) g-=S16; return g; };
 
 // ---------------------------------------------------------------- logging
@@ -270,7 +272,9 @@ function move(id,kind){
   if(kind==='foot'){ const c=['F','C','G'][(n+(id==='B'?1:0))%3]; CH[c].forEach((m,i)=>play(inst,m+12,t+i*(inst==='guitar'?.025:0),v,out)); snd=`${first?'BIG ':''}${inst} ${c} chord`; }
   if(kind==='jump'){ const c=['G','C','F'][n%3]; [0,7,12].forEach((d,i)=>play(inst,ROOT[c]+12+d,t+i*.012,v,out)); kick(t,v*1.2,out); bass(ROOT[c],t,v,out); snd=`${first?'BIG ':''}${inst} ${c} hit + low thump`; }
   if(kind==='spin'){ const c=['C','F','G'][n%3]; CH[c].concat(CH[c].map(m=>m+12)).forEach((m,i)=>play(inst,m+12,t+i*S16/2,v*.8,out)); snd=`${first?'BIG ':''}${inst} ${c} sweep up`; }
-  if(kind==='kick'){ const c=['G','C','F'][(n+(id==='B'?1:0))%3];                 // every kick is big: drum + crack + chord + quick run up + crash
+  if(kind==='kick'&&(kickBuf||kickReady)){ const go=buf=>{ if(!buf) return; const src=ctx.createBufferSource(); src.buffer=buf; src.connect(out); src.start(Math.max(t,ctx.currentTime)); };
+    kickBuf? go(kickBuf) : kickReady.then(go); snd='Kick.wav (big kick)'; }
+  else if(kind==='kick'){ const c=['G','C','F'][(n+(id==='B'?1:0))%3];                 // backup if kick.wav can't load: drum + crack + chord + run up + crash
     kick(t,1.5,out); bass(ROOT[c],t,1.1,out); [0,.011,.022].forEach(d=>nz(t+d,.06,.6,'bandpass',1800,out,.8));
     CH[c].concat([CH[c][0]+12]).forEach((m,i)=>play(inst,m+12,t+i*(inst==='guitar'?.012:0),1,out));
     [0,4,7,12].forEach((d,i)=>play(inst,CH[c][0]+24+d,t+.09+i*.045,.55,out)); crash(t,1.1,out);
