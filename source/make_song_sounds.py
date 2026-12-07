@@ -259,6 +259,18 @@ for folder, inst in (("2_player-piano", "piano"), ("3_player-guitar", "guitar"))
             o = secs(k * S16 / 2)
             x[o:o + len(s_)] += s_
         save(f"{folder}/spin_sweep-{i}-{c}.wav", fade(pan(x, p), 0, 0.2), -3 + lift)
+    CLd = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96]
+    for name, peak, frm in (("small", 0.4, 3), ("big", 1.0, 10)):           # foot down: notes fall back to C and land
+        cnt = 2 + round(peak * 3)
+        x = np.zeros(secs(2.6))
+        for i in range(cnt):
+            idx = round(frm * (1 - (i + 1) / (cnt + 1)))
+            s_ = INST[inst](CLd[idx] + off, 0.9, .45); o = secs(i * .07); x[o:o + len(s_)] += s_[: len(x) - o]
+        o = secs(cnt * .07)
+        land = INST[inst](72 + off, 1.8, .55) + sum(INST[inst](m + 12 + off, 1.8, .25 + .3 * peak) for m in CH["C"])
+        x[o:o + len(land)] += land[: len(x) - o]
+        k_ = kick(.3 + .6 * peak); x[o:o + len(k_)] += k_
+        save(f"{folder}/foot-down_landing-{name}.wav", fade(pan(x, p), 0, .3), -4 + (lift if 'lift' in dir() else 0))
     ring_m = 67 if inst == "guitar" else 79
     x = np.zeros(secs(2.5 + 1.5))
     for k in range(int(2.5 / E8)):

@@ -7,7 +7,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
-- **Hold Foot up** (or key E / D) and the music climbs for as long as you hold it.
+- **Foot height slider** for each player: drag it up past about a third to play the chord and start the climb (higher = faster), and drag it down to land the notes back on C. Holding E / D does the same at a medium height.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
@@ -43,6 +43,7 @@ Player files (same names in the piano and guitar folders):
 | Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
 | Foot up | `foot-up_chord-1-F`, `-2-C`, `-3-G` | Next chord each time |
 | Leg stays up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb right after the chord; play the held note once it reaches the top; fade out when the foot comes down |
+| Foot down | `foot-down_landing-small` (foot was low), `foot-down_landing-big` (foot was high) | Notes fall back to C and land with a soft thump; pick by how high the foot got |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |
 | Spin | `spin_sweep-1-C`, `-2-F`, `-3-G` | Next sweep each time |
 | Kick | `4_shared/kick.wav` (the team's kick sound) | Same big kick for both players, every time |

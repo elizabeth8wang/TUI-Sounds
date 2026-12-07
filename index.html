@@ -42,7 +42,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
   <div class="top">
     <div>
       <h1>Song mode board</h1>
-      <p class="small" style="margin:6px 0 0">Tap a player's buttons the way a wizard would during a test. Sway to grow the song, move to play notes, hold Foot up to make the music climb, and watch every trigger land in the debug log.</p>
+      <p class="small" style="margin:6px 0 0">Tap a player's buttons the way a wizard would during a test. Sway to grow the song, move to play notes, drag the foot height slider up to make the music climb and down to land it, and watch every trigger land in the debug log.</p>
     </div>
     <div class="ctrls">
       <button class="pill" id="mode1">1 player</button>
@@ -92,6 +92,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .p:active span.c,.p.flash span.c{transform:scale(.9);background:var(--ring)}
 .p.on span.c{background:var(--ring);color:#fff}
 .p small{font-weight:400;color:var(--mute);font-size:12px}
+.fh{gap:4px}.vr{writing-mode:vertical-lr;direction:rtl;width:30px;height:86px;margin:0;accent-color:var(--ring);cursor:pointer}
 .touch{margin-top:16px;text-align:center}
 @media(max-width:700px){.players{grid-template-columns:1fr}}
 </style>
@@ -314,7 +315,7 @@ function tap(id){
   render();
 }
 function reset(){
-  buildStop('A'); buildStop('B');
+  buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ FS[k].up=false; FS[k].peak=0; const r=$('fh'+k); if(r) r.value=0; });
   master.gain.setTargetAtTime(0,ctx.currentTime,.4);
   [84,88,91].forEach(m=>bell(m,ctx.currentTime+.1,.4,lg.players));
   setTimeout(()=>{ LAYERS.forEach((_,i)=>lg[LAYERS[i][0]].gain.setValueAtTime(0,ctx.currentTime)); layersOn=1; swayRun=0; started=false; songOn=false;
@@ -353,10 +354,22 @@ function buildTick(){
       play(inst,m+off,b.nextArp,.22+.4*p,b.out); b.k++; b.nextArp+= 1/(1.5+6.5*p*p); }
   }
 }
-function buildStop(id){ const b=BLD[id]; if(!b) return; BLD[id]=null; const t=ctx.currentTime;
+function buildStop(id,silent){ const b=BLD[id]; if(!b) return; BLD[id]=null; const t=ctx.currentTime;
   b.sw.gain.cancelScheduledValues(t); b.sw.gain.setTargetAtTime(0,t,.15); b.oscs.forEach(x=>{ x.o.stop(t+1); x.o2.stop(t+1); }); b.top.gain.cancelScheduledValues(t); b.top.gain.setTargetAtTime(0,t,.15); b.tops.forEach(o=>o.stop(t+1));
-  addLog(id,'foot back down','feet_down',`Build fades (reached ${Math.round(b.p*100)}%)`); }
-function holdFoot(id,dur,h=.6){ move(id,'foot'); buildStart(id); buildHeight(id,h); setTimeout(()=>buildStop(id),dur*1000); }
+  if(!silent) addLog(id,'foot back down','feet_down',`Build fades (reached ${Math.round(b.p*100)}%)`); }
+// foot down: notes fall back to C and land; a higher foot falls further and lands bigger
+function footDown(id,peak){ audio(); const b=BLD[id], prog=b?b.p:0; buildStop(id,true);
+  const inst=P[id].inst, out=pan(lg.players,id==='A'?-.45:.45), t=ctx.currentTime+.005, CL=[72,74,76,79,81,84,86,88,91,93,96], off=inst==='guitar'?-12:0;
+  const from=Math.max(2,Math.round(prog*(CL.length-1))), count=2+Math.round(Math.min(1,peak)*3), land=t+count*.07;
+  for(let i=0;i<count;i++){ const idx=Math.round(from*(1-(i+1)/(count+1))); play(inst,CL[idx]+off,t+i*.07,.45,out); }
+  play(inst,60+off+12,land,.55,out); CH.C.forEach(m=>play(inst,m+12+off,land,.25+.3*peak,out)); kick(land,.3+.6*peak,out);
+  addLog(id,'foot back on the ground (heel and ball pressed)','foot_down',`Notes fall back to C and land${peak>.7?' (big landing)':''}`); }
+const FS={A:{up:false,peak:0},B:{up:false,peak:0}};
+function footSlide(id,h){ audio(); const st=FS[id]; const lab=$('fhv'+id); if(lab) lab.textContent= h<.05?'Foot: down':`Foot: ${Math.round(h*100)}%`;
+  if(!st.up&&h>=.3){ st.up=true; st.peak=h; move(id,'foot'); buildStart(id); }
+  if(st.up){ st.peak=Math.max(st.peak,h); buildHeight(id,(h-.3)/.7); if(h<.22){ st.up=false; footDown(id,st.peak); st.peak=0; } } }
+function setFoot(id,h){ const r=$('fh'+id); if(r) r.value=Math.round(h*100); footSlide(id,h); }
+function holdFoot(id,dur,h=.6){ setFoot(id,h); setTimeout(()=>setFoot(id,0),dur*1000); }
 
 // ---------------------------------------------------------------- UI
 function flash(id,kind){ const b=document.querySelector(`[data-p="${id}"][data-k="${kind}"]`); if(!b) return; b.classList.add('flash'); setTimeout(()=>b.classList.remove('flash'),160); }
@@ -365,10 +378,11 @@ function buildPlayers(){
     <h2>Player ${id} <span class="inst" id="inst${id}"></span></h2>
     <div class="pads">
       <button class="p" data-p="${id}" data-k="sway" style="--ring:#6aa15c"><span class="c">~</span>Sway<small>${KEYS[id][0].toUpperCase()} · toggle</small></button>
-      ${MOVES.map(([k,l,sym],i)=>`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':k==='foot'?' · hold':''}</small></button>`).join('')}
+      ${MOVES.map(([k,l,sym],i)=>k==='foot'?`<div class="p fh"><input type="range" class="vr" min="0" max="100" value="0" data-fh="${id}" id="fh${id}" aria-label="Player ${id} foot height"><span id="fhv${id}">Foot: down</span><small>${KEYS[id][i+1].toUpperCase()} · hold</small></div>`:`<button class="p" data-p="${id}" data-k="${k}"><span class="c">${sym}</span>${l}<small>${KEYS[id][i+1].toUpperCase()}${k==='pose'?' · toggle':''}</small></button>`).join('')}
       <div class="small" style="grid-column:span 1;align-self:center" id="note${id}"></div>
     </div></div>`).join('');
-  document.querySelectorAll('.p').forEach(b=>{ const {p,k}=b.dataset;
+  document.querySelectorAll('[data-fh]').forEach(r=>r.addEventListener('input',()=>footSlide(r.dataset.fh,r.value/100)));
+  document.querySelectorAll('button.p').forEach(b=>{ const {p,k}=b.dataset;
     if(k==='foot'){ b.addEventListener('pointerdown',()=>{ move(p,'foot'); buildStart(p); buildHeight(p,.6); }); ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>buildStop(p))); return; }
     b.addEventListener('click',()=>{ k==='sway'?sway(p):move(p,k); }); });
   render();
@@ -409,7 +423,7 @@ function draw(){
 const SCRIPT=[[0,'A','sway'],[12,'A','sway'],[14,'A','sway'],[14,'B','sway'],[24,'A','sway'],[24,'A','foot'],[27,'A','step'],[28,'A','step'],[29,'A','step'],[30,'A','sway'],
   [31,'B','sway'],[31,'B','foot'],[33,'B','jump'],[34.3,'B','sway'],[36,'*','touch'],[40,'A','sway'],[40,'A','pose'],[42,'A','spin'],[45,'A','jump'],[49,'A','pose'],
   ...[0,1,2,3,4].flatMap(i=>[[50+i*.38,'A','tap'],[50.12+i*.38,'B','tap']]),[54.5,'A','sway'],[62,'A','sway']];
-function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
+function stopAll(){ demoTimers.forEach(clearTimeout); demoTimers=[]; if(!ctx) return; ['A','B'].forEach(k=>{ if(FS[k].up) setFoot(k,0); }); buildStop('A'); buildStop('B'); ['A','B'].forEach(k=>{ if(P[k].sway) sway(k); if(P[k].pose) pose(k); }); }
 $('demo').onclick=()=>{ audio(); stopAll(); setMode(2); ctx.resume();
   const base=performance.now(); addLog('—','—','example_session_start','following the doc timeline');
   SCRIPT.forEach(([t,id,k])=>demoTimers.push(setTimeout(()=>{ k==='touch'?swap():k==='sway'?sway(id):k==='foot'?holdFoot(id,id==='A'?2.6:1.5):move(id,k); },t*1000))); };
@@ -423,8 +437,8 @@ $('copy').onclick=async()=>{ const csv='time_s,player,sensor,event,sound\n'+[...
   try{ await navigator.clipboard.writeText(csv); $('copy').textContent='Copied'; }catch(e){ $('copy').textContent='Copy blocked'; } setTimeout(()=>$('copy').textContent='Copy log (CSV)',1500); };
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.repeat) return; const k=e.key.toLowerCase();
   if(k===' '){ e.preventDefault(); return swap(); }
-  for(const id of ['A','B']){ const i=KEYS[id].indexOf(k); if(i<0||(id==='B'&&players===1)) continue; if(i===2){ move(id,'foot'); buildStart(id); buildHeight(id,.6); continue; } i===0?sway(id):move(id,MOVES[i-1][0]); } });
-addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); for(const id of ['A','B']) if(KEYS[id][2]===k) buildStop(id); });
+  for(const id of ['A','B']){ const i=KEYS[id].indexOf(k); if(i<0||(id==='B'&&players===1)) continue; if(i===2){ setFoot(id,.6); continue; } i===0?sway(id):move(id,MOVES[i-1][0]); } });
+addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); for(const id of ['A','B']) if(KEYS[id][2]===k) setFoot(id,0); });
 buildPlayers();
 
 // ---------------------------------------------------------------- stick figures
@@ -459,7 +473,7 @@ function figFrame(){
     if(!f.jumping&&!f.tapping&&!pl.pose&&!(f.kicking>0)) [0,1].forEach(i=>{
       const l=f.lift[i]; if(l>.08) f.peak[i]=Math.max(f.peak[i],l);
       if(l>=.35&&!f.up[i]){ f.up[i]=true; if(f.lift[1-i]<.2){ move(id,'foot'); buildStart(id); f.building=i; } }
-      if(f.building===i){ if(l<.3){ buildStop(id); f.building=null; } else buildHeight(id,(l-.35)/.6); }
+      if(f.building===i){ f.bpeak=Math.max(f.bpeak||0,l); if(l<.3){ footDown(id,f.bpeak); f.building=null; f.bpeak=0; } else buildHeight(id,(l-.35)/.6); }
       if(l<.06&&f.peak[i]>0){ if(f.peak[i]<.35&&f.peak[i]>.1) move(id,'step'); f.peak[i]=0; f.up[i]=false; } });
     if((pl.pose||f.jumping)&&f.building!=null){ buildStop(id); f.building=null; }
     if(pl.pose){ f.peak=[0,0]; f.up=[false,false]; }
