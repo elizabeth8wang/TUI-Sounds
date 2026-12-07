@@ -19,7 +19,7 @@ Keyboard: Player A `Q W E R T Y U I`, Player B `A S D F G H J K`, space = touch 
 
 - **Sway:** the melody hook starts softly and gets louder for 8 seconds. Every further 8 seconds of swaying adds a layer: offbeat hi-hats, kick + bass (four on the floor), clap, chord stabs. Stopping fades the music to silence; swaying again brings it back with the layers kept.
 - **First new move:** a big sound (the move's sound plus the crash). Repeating a move plays its next note or chord.
-- **Leg up and holding:** after the chord, an arpeggio keeps climbing on the player's instrument, while a low C swells louder and fuller (C2, then + C3, then + G2) under one steady high C. It takes about 9 seconds to reach the top (faster when the leg is higher), then one top note is held over the full chord. Putting the foot down fades it out.
+- **Leg up and holding:** after the chord, an arpeggio keeps climbing on the player's instrument, while a low C swells louder and fuller underneath (C2, then + C3, then + G2). It takes about 9 seconds to reach the top (faster when the leg is higher), then one top note is held over the full chord. Putting the foot down fades it out.
 - **Touch shoes:** Player A (piano) and Player B (guitar) swap instruments.
 - **Pose:** a held note rings. Spin during the pose = crescendo. Jump during the pose = "doom doom" bass.
 - **Reset:** every player taps 5 times.
@@ -33,7 +33,7 @@ The song is a 120 BPM dance groove in the key of C (chords F, C, G), so any soun
 | `sounds/1_song-layers` | The background song as five 8-second loops (4 bars at 120 BPM) that line up and stack: `1_melody-hook`, `2_hi-hats`, `3_kick-and-bass`, `4_clap`, `5_chord-stabs`. Start them together and turn each one up as it joins. |
 | `sounds/2_player-piano` | Every player move on piano (see below). |
 | `sounds/3_player-guitar` | The same moves on guitar. |
-| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell-and-high-C` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
+| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
 | `sounds/demos` | `song_mode_demo.wav` (the 55-second walkthrough) and `leg-up_climb.wav` (just the leg-up climb to the held top note). |
 
 Player files (same names in the piano and guitar folders):
