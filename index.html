@@ -338,7 +338,9 @@ function buildStart(id){
   BLD[id]={p:0,h:.6,sw,oscs,top,tops,out,nextArp:t+.05,k:0,stage:0,held:false};
   addLog(id,'one foot stays up, the other down','feet_up_build','Notes climb; low C swells under a steady high C');
 }
-function buildHeight(id,h){ if(BLD[id]) BLD[id].h=Math.max(0,Math.min(1,h)); }
+const noteRate=h=>.6+12*h*h;   // notes per second from foot height: 20% ≈ 1/s, 50% ≈ 3.6/s, 75% ≈ 7/s, 100% ≈ 12.6/s
+function buildHeight(id,h){ const b=BLD[id]; if(!b) return; b.h=Math.max(0,Math.min(1,h));
+  if(ctx&&b.nextArp-ctx.currentTime>1/noteRate(b.h)) b.nextArp=ctx.currentTime+.02; }   // a faster height takes effect right away
 function buildTick(){
   if(!ctx) return; const t=ctx.currentTime, CL=[72,74,76,79,81,84,86,88,91,93,96];
   for(const id of ['A','B']){ const b=BLD[id]; if(!b) continue;
@@ -349,9 +351,10 @@ function buildTick(){
     if(st>b.stage){ b.stage=st; addLog(id,'foot still up'+(b.h>.75?' (high)':''),st===3?'feet_up_top':`feet_up_build ${st}/3`,['','+ C3, getting louder','+ G2, getting louder','Top: one note held over the full chord'][st]); }
     b.top.gain.setTargetAtTime(b.held? .2 : .03+.12*p,t,.15);                         // one steady high C held at the top, a little louder as it builds
     const inst=P[id].inst, off=inst==='guitar'?-12:0;
-    if(p>=1){ if(!b.held){ b.held=true; play(inst,CL[CL.length-1]+off,b.nextArp,.7,b.out); b.tops.forEach(o=>o.frequency.setTargetAtTime(hz(96),t,.05)); } }   // at the peak: one note, held
-    else while(b.nextArp<t+.1){ const m=CL[Math.min(CL.length-1,Math.floor(p*CL.length)+(b.k%2))];
-      play(inst,m+off,b.nextArp,.22+.4*p,b.out); b.k++; b.nextArp+= 1/(1.5+6.5*p*p); }
+    if(b.h>=.95){ if(!b.held){ b.held=true; play(inst,CL[CL.length-1]+off,t+.01,.7,b.out); b.tops.forEach(o=>o.frequency.setTargetAtTime(hz(96),t,.05)); } }   // foot all the way up: one note, held
+    else { if(b.held&&b.h<.9){ b.held=false; b.tops.forEach((o,i)=>o.frequency.setTargetAtTime(hz(i?96:84),t,.05)); b.nextArp=t+.02; }
+      if(!b.held) while(b.nextArp<t+.1){ const m=CL[Math.min(CL.length-1,Math.floor(p*CL.length)+(b.k%2))];
+        play(inst,m+off,b.nextArp,.22+.4*p,b.out); b.k++; b.nextArp+= 1/noteRate(b.h); } }
   }
 }
 function buildStop(id,silent){ const b=BLD[id]; if(!b) return; BLD[id]=null; const t=ctx.currentTime;
@@ -365,9 +368,9 @@ function footDown(id,peak){ audio(); const b=BLD[id], prog=b?b.p:0; buildStop(id
   play(inst,60+off+12,land,.55,out); CH.C.forEach(m=>play(inst,m+12+off,land,.25+.3*peak,out)); kick(land,.3+.6*peak,out);
   addLog(id,'foot back on the ground (heel and ball pressed)','foot_down',`Notes fall back to C and land${peak>.7?' (big landing)':''}`); }
 const FS={A:{up:false,peak:0},B:{up:false,peak:0}};
-function footSlide(id,h){ audio(); const st=FS[id]; const lab=$('fhv'+id); if(lab) lab.textContent= h<.05?'Foot: down':`Foot: ${Math.round(h*100)}%`;
-  if(!st.up&&h>=.3){ st.up=true; st.peak=h; move(id,'foot'); buildStart(id); }
-  if(st.up){ st.peak=Math.max(st.peak,h); buildHeight(id,(h-.3)/.7); if(h<.22){ st.up=false; footDown(id,st.peak); st.peak=0; } } }
+function footSlide(id,h){ audio(); const st=FS[id]; const lab=$('fhv'+id); if(lab) lab.textContent= h<.05?'Foot: down': h>=.95?'Foot: top · hold':`Foot: ${Math.round(h*100)}% · ${noteRate(h).toFixed(1)}/s`;
+  if(!st.up&&h>=.1){ st.up=true; st.peak=h; move(id,'foot'); buildStart(id); }
+  if(st.up){ st.peak=Math.max(st.peak,h); buildHeight(id,h); if(h<.05){ st.up=false; footDown(id,st.peak); st.peak=0; } } }
 function setFoot(id,h){ const r=$('fh'+id); if(r) r.value=Math.round(h*100); footSlide(id,h); }
 function holdFoot(id,dur,h=.6){ setFoot(id,h); setTimeout(()=>setFoot(id,0),dur*1000); }
 

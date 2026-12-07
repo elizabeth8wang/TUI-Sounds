@@ -7,7 +7,7 @@ Sounds and a playable prototype for **Tui** song mode: wearable shoes that let t
 `index.html` is the interactive prototype (`kick.wav` next to it is the kick sound it plays). Open it in a browser (or through GitHub Pages) and click anywhere to start the audio.
 
 - **Sound board tab:** buttons for each player's moves (sway, step, foot up, jump, spin, pose, tap, kick) plus "touch shoes" to swap instruments.
-- **Foot height slider** for each player: drag it up past about a third to play the chord and start the climb (higher = faster), and drag it down to land the notes back on C. Holding E / D does the same at a medium height.
+- **Foot height slider** for each player: past 10% the chord plays and notes start climbing. The note speed follows the height right away (20% ≈ 1 note/s, 50% ≈ 3.6/s, 75% ≈ 7/s); all the way up holds one top note. Below 5% the notes fall back to C and land. Holding E / D does the same at 60%.
 - **Stick figures tab:** drag a figure's foot up (higher = faster climb), try "Leg higher and higher", use the action buttons, or type a command like "raise your left leg" or "dancer's pose and spin". Each figure shows the sensors it would trigger.
 - **Live debug timeline:** every trigger is logged with its time, player, sensor reading, event and sound. "Copy log (CSV)" exports it.
 - **Play example session** runs a 55-second, two-player walkthrough.
