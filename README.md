@@ -41,8 +41,8 @@ Player files (same names in the piano and guitar folders):
 
 | Move | Files | How to play them |
 |---|---|---|
-| Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
-| Tap | `tap_note-1-C` to `tap_note-5-B` | A small step: the next note in the same order as steps, about 4 dB softer |
+| Step | `step_note-1-C` to `step_note-5-A` | Next number on each step, then back to 1 |
+| Tap | `tap_note-1-C` to `tap_note-5-A` | A small step: the next note in the same order as steps, about 4 dB softer |
 | Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
 | Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
 | Swing (leg up) | `swing_sweep-up` (forward), `swing_sweep-down` (back), `swing_fast-example` | Each swing is a quick run of notes around the foot's height: forward runs up, back runs down; faster swings = faster, louder runs. On guitar it's a strum |

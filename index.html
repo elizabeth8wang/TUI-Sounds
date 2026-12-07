@@ -163,7 +163,7 @@ const BPM=120, S16=60/BPM/4, LOOP=64;
 const PROG=['F','C','G','C'];
 const CH={F:[53,57,60,65],C:[48,52,55,60],G:[43,50,55,59]};
 const ROOT={F:41,C:36,G:43};
-const NOTE={B:71,C:72,D:74,E:76,G:79}, STEPS=['C','D','E','G','B'];
+const NOTE={B:71,C:72,D:74,E:76,G:79,A:81}, STEPS=['C','D','E','G','A'];   // C pentatonic: every step fits every chord
 const HOOK=[[[0,72],[3,69],[6,72],[10,77],[12,76]],[[0,72],[3,67],[6,72],[10,76],[12,74]],[[0,74],[3,71],[6,74],[10,79],[12,77]],[[0,76],[3,72],[6,67],[10,72],[12,74]]];   // dance hook, 16th slots per bar
 const LAYERS=[['melody','Melody hook','soft start'],['hat','Hi-hats','offbeat'],['bass','Kick + bass','four on the floor'],['snare','Clap','beats 2 and 4'],['chords','Chord stabs','F, C, G']];
 const LVL={melody:.5,hat:.3,bass:.75,snare:.45,chords:.3};
