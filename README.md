@@ -33,7 +33,7 @@ The song is a 120 BPM dance groove in the key of C (chords F, C, G), so any soun
 | `sounds/1_song-layers` | The background song as five 8-second loops (4 bars at 120 BPM) that line up and stack: `1_melody-hook`, `2_hi-hats`, `3_kick-and-bass`, `4_clap`, `5_chord-stabs`. Start them together and turn each one up as it joins. |
 | `sounds/2_player-piano` | Every player move on piano (see below). |
 | `sounds/3_player-guitar` | The same moves on guitar. |
-| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_tap`, `reset_everyone-agreed`. |
+| `sounds/4_shared` | `kick.wav` (both players' kick), `first-new-move_crash` (play on top of a move the first time), `foot-up_build_swell` (9 s, plays with the climb) and `foot-up_top_hold-loop` (plays under the held note), `touch-shoes_swap`, `pose_plus-jump_doom-doom`, `reset_everyone-agreed`. |
 | `sounds/demos` | `song_mode_demo.wav` (the 55-second walkthrough) and `leg-up_climb.wav` (just the leg-up climb to the held top note). |
 
 Player files (same names in the piano and guitar folders):
@@ -41,6 +41,7 @@ Player files (same names in the piano and guitar folders):
 | Move | Files | How to play them |
 |---|---|---|
 | Step | `step_note-1-C` to `step_note-5-B` | Next number on each step, then back to 1 |
+| Tap | `tap_note-1-C` to `tap_note-5-B` | A small step: the next note in the same order as steps, about 4 dB softer |
 | Foot up | `foot-up_build_climb` (9 s), then `foot-up_top_held-note` | Start the climb as soon as the foot lifts (single notes, no chord); play the held note once it reaches the top; fade out when the foot comes down |
 | Foot down | `foot-down_descent-from-high`, `foot-down_descent-from-middle` | Notes step back down and space out, ending on one low C; pick by how high the foot was |
 | Jump | `jump_hit-1-G`, `-2-C`, `-3-F` | Next hit each time |

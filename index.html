@@ -167,14 +167,14 @@ const NOTE={B:71,C:72,D:74,E:76,G:79}, STEPS=['C','D','E','G','B'];
 const HOOK=[[[0,72],[3,69],[6,72],[10,77],[12,76]],[[0,72],[3,67],[6,72],[10,76],[12,74]],[[0,74],[3,71],[6,74],[10,79],[12,77]],[[0,76],[3,72],[6,67],[10,72],[12,74]]];   // dance hook, 16th slots per bar
 const LAYERS=[['melody','Melody hook','soft start'],['hat','Hi-hats','offbeat'],['bass','Kick + bass','four on the floor'],['snare','Clap','beats 2 and 4'],['chords','Chord stabs','F, C, G']];
 const LVL={melody:.5,hat:.3,bass:.75,snare:.45,chords:.3};
-const MOVES=[['step','Step','●','heel then ball pressed'],['foot','Foot up','▲','one foot\'s FSRs drop to 0, foot tilts up'],['jump','Jump','■','accel spike, both FSRs 0 then pressed'],['spin','Spin','★','gyro spinning fast'],['pose','Pose','◆','one foot up, very little motion for 1 s'],['tap','Tap','5×','ball-of-foot tap'],['kick','Kick','»','one foot up + sharp accel spike']];
+const MOVES=[['step','Step','●','heel then ball pressed'],['foot','Foot up','▲','one foot\'s FSRs drop to 0, foot tilts up'],['jump','Jump','■','accel spike, both FSRs 0 then pressed'],['spin','Spin','★','gyro spinning fast'],['pose','Pose','◆','one foot up, very little motion for 1 s'],['tap','Tap','·','ball-of-foot tap (small step)'],['kick','Kick','»','one foot up + sharp accel spike']];
 const KEYS={A:['q','w','e','r','t','y','u','i'],B:['a','s','d','f','g','h','j','k']};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------------------------------------------------------------- state
-const P={A:{inst:'piano',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0},
-         B:{inst:'guitar',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0}};
+const P={A:{inst:'piano',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:-99},
+         B:{inst:'guitar',sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:-99}};
 let players=2, ctx=null, master, lg={}, nextStep=0, step=0, t0=0, songOn=false, started=false,
     layersOn=1, swayRun=0, log=[], spans=[], marks=[], hist=[], demoTimers=[], ringTimer=null;
 
@@ -306,7 +306,9 @@ function manip(id,kind,t,out){
 }
 function tap(id){
   const pl=P[id], n=ctx.currentTime; pl.taps=pl.taps.filter(x=>n-x<3); pl.taps.push(n);
-  piano(96,n+.01,.15,pan(lg.players,id==='A'?-.45:.45)); flash(id,'tap');
+  const k_=pl.cyc.step=(pl.cyc.step??-1)+1, nm=STEPS[k_%5];               // a tap is a small step: the next melody note, a little quieter
+  play(pl.inst,NOTE[nm]-(pl.inst==='guitar'?12:0),n+.005,.55,pan(lg.players,id==='A'?-.45:.45)); flash(id,'tap');
+  addLog(id,'ball-of-foot tap','tap',`small step: ${pl.inst} note ${nm} (softer)`);
   if(pl.taps.length>=5){ pl.vote=n; pl.taps=[];
     const need=players===2?['A','B']:['A'], ok=need.filter(k=>n-P[k].vote<3);
     addLog(id,'5 ball-of-foot taps within 3 s',`reset_vote (${ok.length}/${need.length})`, ok.length===need.length?'Reset!':'waiting for the other player');
@@ -319,7 +321,7 @@ function reset(){
   master.gain.setTargetAtTime(0,ctx.currentTime,.4);
   [84,88,91].forEach(m=>bell(m,ctx.currentTime+.1,.4,lg.players));
   setTimeout(()=>{ LAYERS.forEach((_,i)=>lg[LAYERS[i][0]].gain.setValueAtTime(0,ctx.currentTime)); layersOn=1; swayRun=0; started=false; songOn=false;
-    ['A','B'].forEach(k=>{ const pl=P[k]; if(pl.sway) span('sway',k,false); if(pl.pose) span('pose',k,false); Object.assign(pl,{sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:0}); });
+    ['A','B'].forEach(k=>{ const pl=P[k]; if(pl.sway) span('sway',k,false); if(pl.pose) span('pose',k,false); Object.assign(pl,{sway:false,pose:false,seen:new Set(),cyc:{},taps:[],vote:-99}); });
     addLog('A, B','everyone agreed','reset','Song cleared; sway to start a new one'); render(); },1800);
 }
 function swap(){ audio(); const t=q16(); [60,64,67,72,76].forEach((m,i)=>piano(m,t+i*.06,.4,pan(lg.players,-.45+.2*i)));
